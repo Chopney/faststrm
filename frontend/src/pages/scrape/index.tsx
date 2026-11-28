@@ -17,9 +17,10 @@ import { DataTable } from "@/components/data-table";
 import { PageTabs } from "@/components/page-tabs";
 import { useTaskEventStream } from "@/lib/sse";
 import { buildScrapeColumns } from "./columns";
-import { ScrapeDetailDialog } from "./DetailDialog";
 import { ScrapeBatchDialog } from "./BatchDialog";
 import { ScrapeSettingsPanel } from "./SettingsPanel";
+import { LibraryEditDialog } from "@/pages/library/EditDialog";
+import type { LibraryItem } from "@/pages/library/types";
 import {
   SCRAPE_JOB_STATUS_LABELS,
   SCRAPE_STATUS_LABELS,
@@ -50,7 +51,7 @@ export default function ScrapePage() {
   const [status, setStatus] = useState<"all" | ScrapeStatus>("all");
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
-  const [selected, setSelected] = useState<ScrapeItem | null>(null);
+  const [selected, setSelected] = useState<LibraryItem | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [job, setJob] = useState<ScrapeJob | null>(null);
   const [jobPercent, setJobPercent] = useState(0);
@@ -162,7 +163,7 @@ export default function ScrapePage() {
   const columns = useMemo(
     () =>
       buildScrapeColumns((item) => {
-        setSelected(item);
+        setSelected({ item });
         setDetailOpen(true);
       }),
     []
@@ -354,7 +355,7 @@ export default function ScrapePage() {
         onStarted={handleBatchStarted}
       />
 
-      <ScrapeDetailDialog
+      <LibraryEditDialog
         open={detailOpen}
         onOpenChange={setDetailOpen}
         item={selected}

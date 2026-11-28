@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import axiosInstance from "@/lib/axios";
 import { toast } from "sonner";
-import { Edit3, Library, Loader2, RefreshCw, Search } from "lucide-react";
+import { Library, Loader2, RefreshCw, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -60,7 +60,7 @@ export default function LibraryPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">媒体库</h1>
           <p className="text-sm text-muted-foreground">
-            浏览已扫描/已刮削影片，可编辑元数据、写 NFO，或从支持的详情链接重新刮削。
+            点击卡片进入详情，可预览本地海报/背景图、编辑元数据、写 NFO，或从支持的详情链接重新刮削。
           </p>
         </div>
         <div className="flex gap-2">
@@ -119,7 +119,14 @@ export default function LibraryPage() {
             const code = meta?.code || item.code;
             const year = meta?.year || item.year;
             return (
-              <Card key={item.id} className="overflow-hidden">
+              <Card
+                key={item.id}
+                className="cursor-pointer overflow-hidden transition-colors hover:border-primary/40"
+                onClick={() => {
+                  setSelected(entry);
+                  setEditOpen(true);
+                }}
+              >
                 <div className="relative aspect-[2/3] bg-muted">
                   {entry.posterUrl ? (
                     <img
@@ -151,17 +158,6 @@ export default function LibraryPage() {
                     <span className="truncate text-xs text-muted-foreground">
                       {item.matchProvider || "-"}
                     </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setSelected(entry);
-                        setEditOpen(true);
-                      }}
-                    >
-                      <Edit3 className="mr-1 h-3.5 w-3.5" />
-                      编辑/刮削
-                    </Button>
                   </div>
                 </CardContent>
               </Card>

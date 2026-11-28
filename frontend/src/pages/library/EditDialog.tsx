@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ScrapeCandidatesPanel } from "./ScrapeCandidatesPanel";
 import type { LibraryItem, LibraryMetadata } from "./types";
 
 interface Props {
@@ -87,16 +88,47 @@ export function LibraryEditDialog({ open, onOpenChange, item, onChanged }: Props
   const [writeImages, setWriteImages] = useState(true);
   const [overwrite, setOverwrite] = useState(true);
   const [error, setError] = useState("");
+  const [preview, setPreview] = useState("");
 
   useEffect(() => {
     if (!open || !item) return;
+    let cancelled = false;
     setForm(formFrom(item));
     setUrl(item.sourceUrl || "");
     setError("");
     setWriteNFO(true);
     setWriteImages(true);
     setOverwrite(true);
+    setPreview(`/api/scrape/asset?id=${item.item.id}&type=poster`);
+    // 从刮削记录进入时只有 ScrapeItem，补拉完整元数据。
+    void axiosInstance
+      .get<LibraryItem>("/api/scrape/library/item", { params: { id: item.item.id } })
+      .then((res) => {
+        if (cancelled) return;
+        setForm(formFrom(res.data));
+        setUrl(res.data.sourceUrl || "");
+      })
+      .catch(() => {
+        // 尚未保存过元数据时沿用条目基础字段。
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open, item]);
+
+  const reloadItem = async () => {
+    if (!item) return;
+    try {
+      const res = await axiosInstance.get<LibraryItem>("/api/scrape/library/item", {
+        params: { id: item.item.id },
+      });
+      setForm(formFrom(res.data));
+      setUrl(res.data.sourceUrl || url);
+      onChanged();
+    } catch {
+      // 元数据已落库，列表刷新由父组件负责。
+    }
+  };
 
   const update = (key: keyof FormState, value: string) =>
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -178,12 +210,56 @@ export function LibraryEditDialog({ open, onOpenChange, item, onChanged }: Props
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-2rem)] max-w-none sm:max-w-[1000px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>编辑媒体元数据</DialogTitle>
+          <DialogTitle>媒体详情</DialogTitle>
           <DialogDescription className="break-all">{item?.item.strmPath}</DialogDescription>
         </DialogHeader>
 
         {form ? (
           <div className="space-y-4">
+            <div className="flex flex-wrap gap-3">
+              <div className="h-48 w-32 overflow-hidden rounded border bg-muted">
+                {preview ? (
+                  <img
+                    src={preview}
+                    alt="preview"
+                    className="h-full w-full object-cover"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-2">
+                <div className="text-sm font-medium">本地预览</div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant={preview.includes("type=poster") ? "default" : "outline"}
+                    onClick={() => setPreview(`/api/scrape/asset?id=${item?.item.id}&type=poster`)}
+                  >
+                    海报
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={preview.includes("type=fanart") ? "default" : "outline"}
+                    onClick={() => setPreview(`/api/scrape/asset?id=${item?.item.id}&type=fanart`)}
+                  >
+                    背景图
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={preview.includes("type=thumb") ? "default" : "outline"}
+                    onClick={() => setPreview(`/api/scrape/asset?id=${item?.item.id}&type=thumb`)}
+                  >
+                    缩略图
+                  </Button>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  优先读取本地 poster/fanart/thumb，缺失时按元数据 URL 代理。
+                </div>
+              </div>
+            </div>
+
             <div className="rounded-md border p-3">
               <Label htmlFor="rescrape-url" className="text-sm">
                 从详情链接刮削（仅支持已启用站点）
@@ -345,6 +421,8 @@ export function LibraryEditDialog({ open, onOpenChange, item, onChanged }: Props
                 <Label htmlFor="edit-overwrite">覆盖已有 NFO</Label>
               </div>
             </div>
+
+            {item ? <ScrapeCandidatesPanel itemId={item.item.id} onApplied={reloadItem} /> : null}
           </div>
         ) : (
           <div className="py-10 text-center text-muted-foreground">
