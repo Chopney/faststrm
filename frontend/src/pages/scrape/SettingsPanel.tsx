@@ -391,7 +391,7 @@ export function ScrapeSettingsPanel({ initial, sources, onSaved }: Props) {
                         />
                       </div>
                     </>
-                  ) : ["fc2", "fc2ppvdb", "javbus", "javdb"].includes(source.id) ? (
+                  ) : ["fc2", "fc2ppvdb", "javbus", "javdb", "avsox", "jav321"].includes(source.id) ? (
                     <>
                       <div className="space-y-1">
                         <Label htmlFor={`base-${source.id}`} className="text-xs">
@@ -417,6 +417,44 @@ export function ScrapeSettingsPanel({ initial, sources, onSaved }: Props) {
                             })
                           }
                           placeholder="站点 Cookie（登录/年龄确认）"
+                        />
+                      </div>
+                      {source.id === "avsox" ? (
+                        <div className="space-y-1">
+                          <Label htmlFor={`lang-${source.id}`} className="text-xs">
+                            语言（cn/tw/ja/en）
+                          </Label>
+                          <Input
+                            id={`lang-${source.id}`}
+                            value={cfg.language || ""}
+                            onChange={(e) => updateProvider(source.id, { language: e.target.value })}
+                            placeholder="cn"
+                          />
+                        </div>
+                      ) : null}
+                    </>
+                  ) : source.id === "theporndb" ? (
+                    <>
+                      <div className="space-y-1">
+                        <Label htmlFor={`base-${source.id}`} className="text-xs">
+                          GraphQL URL
+                        </Label>
+                        <Input
+                          id={`base-${source.id}`}
+                          value={cfg.baseUrl || ""}
+                          onChange={(e) => updateProvider(source.id, { baseUrl: e.target.value })}
+                          placeholder="https://theporndb.net/graphql"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`token-${source.id}`} className="text-xs">
+                          API Token
+                        </Label>
+                        <Input
+                          id={`token-${source.id}`}
+                          value={cfg.token || ""}
+                          onChange={(e) => updateProvider(source.id, { token: e.target.value })}
+                          placeholder="ThePornDB API Token"
                         />
                       </div>
                     </>
