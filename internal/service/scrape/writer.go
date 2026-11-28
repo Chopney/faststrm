@@ -54,26 +54,56 @@ func (w *Writer) Write(ctx context.Context, item model.ScrapeItem, meta *Metadat
 	single := countStrm(dir) <= 1
 	tv := item.MediaType == model.ScrapeMediaTypeTVShow || meta.ContentType == ContentTVShow || item.MediaType == model.ScrapeMediaTypeEpisode
 
+	autoNaming := opts.Naming == "" || opts.Naming == model.ScrapeNamingAuto
 	naming := opts.Naming
-	if naming == "" || naming == model.ScrapeNamingAuto {
-		if single || tv {
-			naming = model.ScrapeNamingFolder
+	folderNFOName := "movie.nfo"
+	if tv {
+		if item.MediaType == model.ScrapeMediaTypeEpisode {
+			folderNFOName = base + ".nfo"
 		} else {
-			naming = model.ScrapeNamingPerFile
+			folderNFOName = "tvshow.nfo"
+		}
+	}
+
+	nfoPath := filepath.Join(dir, base+".nfo")
+	switch {
+	case autoNaming:
+		// 已有 <basename>.nfo 的库（如 Amane/Jellyfin 整理结果）优先沿用，
+		// 避免再写一个 movie.nfo 造成同一目录两份元数据。
+		switch {
+		case fileExists(filepath.Join(dir, base+".nfo")):
+			nfoPath = filepath.Join(dir, base+".nfo")
+		case fileExists(filepath.Join(dir, folderNFOName)):
+			nfoPath = filepath.Join(dir, folderNFOName)
+		case single || tv:
+			nfoPath = filepath.Join(dir, folderNFOName)
+		default:
+			nfoPath = filepath.Join(dir, base+".nfo")
+		}
+	case naming == model.ScrapeNamingFolder:
+		nfoPath = filepath.Join(dir, folderNFOName)
+	}
+
+	imageNaming := naming
+	if autoNaming {
+		if single || tv {
+			switch {
+			case fileExists(filepath.Join(dir, "poster.jpg")) ||
+				fileExists(filepath.Join(dir, "fanart.jpg")) ||
+				fileExists(filepath.Join(dir, "thumb.jpg")):
+				imageNaming = model.ScrapeNamingFolder
+			case fileExists(filepath.Join(dir, base+"-poster.jpg")):
+				imageNaming = model.ScrapeNamingPerFile
+			default:
+				imageNaming = model.ScrapeNamingFolder
+			}
+		} else {
+			imageNaming = model.ScrapeNamingPerFile
 		}
 	}
 
 	preview := opts.WritePolicy == model.ScrapeWritePolicyPreviewOnly
 	fillMissing := opts.WritePolicy != model.ScrapeWritePolicyOverwrite
-
-	nfoPath := filepath.Join(dir, base+".nfo")
-	if naming == model.ScrapeNamingFolder {
-		if tv && item.MediaType != model.ScrapeMediaTypeEpisode {
-			nfoPath = filepath.Join(dir, "tvshow.nfo")
-		} else if !tv {
-			nfoPath = filepath.Join(dir, "movie.nfo")
-		}
-	}
 
 	result := WriteResult{}
 	if !preview {
@@ -107,7 +137,7 @@ func (w *Writer) Write(ctx context.Context, item model.ScrapeItem, meta *Metadat
 		if url == "" {
 			continue
 		}
-		dest := imagePath(dir, base, kind, naming)
+		dest := imagePath(dir, base, kind, imageNaming)
 		if fillMissing {
 			if _, err := os.Stat(dest); err == nil {
 				result.ImagePaths = append(result.ImagePaths, dest)
@@ -174,6 +204,11 @@ func imagePath(dir, base, kind, naming string) string {
 		name = base + "-" + kind
 	}
 	return filepath.Join(dir, name+".jpg")
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func countStrm(dir string) int {

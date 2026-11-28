@@ -22,6 +22,40 @@ func writeTestStrm(t *testing.T, path string) {
 	}
 }
 
+func TestWriterPreservesExistingPerFileNFO(t *testing.T) {
+	dir := t.TempDir()
+	strm := filepath.Join(dir, "DWS-01.strm")
+	writeTestStrm(t, strm)
+	existingNFO := filepath.Join(dir, "DWS-01.nfo")
+	if err := os.WriteFile(existingNFO, []byte("existing"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "poster.jpg"), []byte("poster"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	item := model.ScrapeItem{StrmPath: strm, MediaType: model.ScrapeMediaTypeAdult, Code: "DWS-01"}
+	meta := &Metadata{ContentType: ContentAdult, Title: "New", Code: "DWS-01", PosterURLs: []string{"http://example.com/p.jpg"}}
+	res, err := NewWriter().Write(context.Background(), item, meta, WriteOptions{
+		WritePolicy:    model.ScrapeWritePolicyFillMissing,
+		Naming:         model.ScrapeNamingAuto,
+		DownloadImages: true,
+		ImageTypes:     []string{model.ScrapeImagePoster},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.NFOPath != existingNFO || !res.Skipped {
+		t.Fatalf("res = %+v, want skip existing %s", res, existingNFO)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "movie.nfo")); !os.IsNotExist(err) {
+		t.Fatalf("should not create movie.nfo: %v", err)
+	}
+	if len(res.ImagePaths) != 1 || res.ImagePaths[0] != filepath.Join(dir, "poster.jpg") {
+		t.Fatalf("image paths = %+v", res.ImagePaths)
+	}
+}
+
 func TestWriterMovieNFO(t *testing.T) {
 	dir := t.TempDir()
 	strm := filepath.Join(dir, "The.Matrix.1999.strm")
