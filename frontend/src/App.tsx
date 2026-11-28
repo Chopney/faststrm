@@ -8,6 +8,7 @@ import HomePage from "@/pages/home";
 import LoginPage from "@/pages/login";
 import AccountPage from "@/pages/account";
 import TaskPage from "@/pages/task";
+import ScrapePage from "@/pages/scrape";
 import SettingsPage from "@/pages/settings";
 import HistoryPage from "@/pages/history";
 import LifeEventsHubPage from "@/pages/life-events-hub";
@@ -29,6 +30,7 @@ export default function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route path="/task" element={<TaskPage />} />
+              <Route path="/scrape" element={<ScrapePage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/settings/monitor" element={<SettingsPage section="monitor" />} />
               <Route path="/cleanup" element={<CleanupPage />} />

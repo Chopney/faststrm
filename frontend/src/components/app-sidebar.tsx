@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   Users,
   ListChecks,
+  Sparkles,
   Trash2,
   Activity,
   History,
@@ -45,6 +46,7 @@ const navGroups: Array<{ label?: string; items: NavItem[] }> = [
     items: [
       { title: "网盘账号", url: "/account", icon: Users },
       { title: "任务管理", url: "/task", icon: ListChecks },
+      { title: "媒体刮削", url: "/scrape", icon: Sparkles },
       { title: "STRM 清理", url: "/cleanup", icon: Trash2 },
     ],
   },
