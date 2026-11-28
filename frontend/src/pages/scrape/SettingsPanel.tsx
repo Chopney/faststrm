@@ -391,7 +391,7 @@ export function ScrapeSettingsPanel({ initial, sources, onSaved }: Props) {
                         />
                       </div>
                     </>
-                  ) : ["fc2", "fc2ppvdb", "javbus", "javdb", "avsox", "jav321"].includes(source.id) ? (
+                  ) : ["fc2", "fc2ppvdb", "javbus", "javdb", "avsox", "jav321", "dmm"].includes(source.id) ? (
                     <>
                       <div className="space-y-1">
                         <Label htmlFor={`base-${source.id}`} className="text-xs">
