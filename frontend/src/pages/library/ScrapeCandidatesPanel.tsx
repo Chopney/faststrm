@@ -102,6 +102,13 @@ export function ScrapeCandidatesPanel({ itemId, onApplied }: Props) {
     );
   };
 
+  const selectCandidate = (candidate: ScrapeCandidate) => {
+    setSelected(candidate);
+    if (!candidate.posterUrl) {
+      void hydratePreviews([candidate]);
+    }
+  };
+
   const load = useCallback(async () => {
     try {
       const res = await axiosInstance.get<ScrapeDetail>("/api/scrape/item", { params: { id: itemId } });
@@ -213,7 +220,7 @@ export function ScrapeCandidatesPanel({ itemId, onApplied }: Props) {
             <button
               key={`${c.provider}:${c.id}`}
               type="button"
-              onClick={() => setSelected(c)}
+              onClick={() => selectCandidate(c)}
               className={`w-36 shrink-0 rounded border p-2 text-left ${
                 active ? "border-primary bg-primary/5" : "hover:bg-muted/50"
               }`}
