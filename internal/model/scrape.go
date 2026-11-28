@@ -125,6 +125,9 @@ func (s *ScrapeSettings) Normalize() {
 	if len(s.ImageTypes) == 0 {
 		s.ImageTypes = []string{ScrapeImagePoster, ScrapeImageFanart}
 	}
+	if s.Roots == nil {
+		s.Roots = []string{}
+	}
 	if s.Concurrency <= 0 {
 		s.Concurrency = 2
 	}
@@ -163,8 +166,8 @@ func (s *ScrapeSettings) Normalize() {
 // Clone 深拷贝，供设置快照/HTTP 返回使用。
 func (s ScrapeSettings) Clone() ScrapeSettings {
 	out := s
-	out.Roots = append([]string(nil), s.Roots...)
-	out.ImageTypes = append([]string(nil), s.ImageTypes...)
+	out.Roots = append([]string{}, s.Roots...)
+	out.ImageTypes = append([]string{}, s.ImageTypes...)
 	if s.Providers != nil {
 		out.Providers = make(map[string]ScrapeProviderConfig, len(s.Providers))
 		for id, p := range s.Providers {

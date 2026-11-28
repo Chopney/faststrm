@@ -23,6 +23,12 @@ var (
 	reSeasonDir   = regexp.MustCompile(`(?i)^(?:season|s)\s*\d+$|^(?:specials?|sp)$`)
 )
 
+var mediaExts = map[string]bool{
+	".mp4": true, ".mkv": true, ".avi": true, ".wmv": true, ".mov": true,
+	".m4v": true, ".ts": true, ".m2ts": true, ".mpg": true, ".mpeg": true,
+	".iso": true, ".rmvb": true, ".flv": true, ".webm": true,
+}
+
 // ParseFilename 从本地 .strm 路径解析搜索 Query。
 //
 // 解析只做保守推断：识别不到的年份/季集/番号留空，由用户或 Provider 兜底；
@@ -32,6 +38,10 @@ func ParseFilename(strmPath string) Query {
 	name := base
 	if strings.EqualFold(filepath.Ext(base), ".strm") {
 		name = strings.TrimSuffix(base, filepath.Ext(base))
+	}
+	// STRM 文件名常保留源视频扩展名（xxx.mp4.strm），解析标题前先剥掉。
+	if ext := strings.ToLower(filepath.Ext(name)); mediaExts[ext] {
+		name = strings.TrimSuffix(name, filepath.Ext(name))
 	}
 	original := name
 
@@ -71,7 +81,11 @@ func ParseFilename(strmPath string) Query {
 	if title == "" {
 		title = code
 	}
-	if adult && len([]rune(title)) < 2 {
+	if adult && len([]rune(title)) <= 2 {
+		title = code
+	}
+	// FC2 文件名常见后缀（-C / -UC / -cd3）不是标题；短后缀直接用品番号兜底。
+	if adult && strings.HasPrefix(code, "FC2-") && len([]rune(title)) <= 4 {
 		title = code
 	}
 	q.Title = title
