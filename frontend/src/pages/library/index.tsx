@@ -27,9 +27,13 @@ export default function LibraryPage() {
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | ScrapeStatus>("all");
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<LibraryItem | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+
+  const PAGE_SIZE = 60;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,16 +42,28 @@ export default function LibraryPage() {
         params: {
           q: query.trim() || undefined,
           status: status === "all" ? undefined : status,
-          limit: 500,
+          limit: PAGE_SIZE,
+          offset: (page - 1) * PAGE_SIZE,
         },
       });
-      setItems(res.data.items || []);
-      setTotal(res.data.total || 0);
+      const next = res.data.items || [];
+      const nextTotal = res.data.total || 0;
+      const pages = Math.max(1, Math.ceil(nextTotal / PAGE_SIZE));
+      if (page > pages) {
+        setPage(pages);
+        return;
+      }
+      setItems(next);
+      setTotal(nextTotal);
     } catch (e: any) {
       toast.error(e?.response?.data?.error || "加载媒体库失败");
     } finally {
       setLoading(false);
     }
+  }, [query, status, page]);
+
+  useEffect(() => {
+    setPage(1);
   }, [query, status]);
 
   useEffect(() => {
@@ -163,6 +179,43 @@ export default function LibraryPage() {
           })}
         </div>
       )}
+
+      {!loading && total > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2">
+          <span className="text-sm text-muted-foreground">
+            共 {total} 条 · 第 {page} / {totalPages} 页
+          </span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(1)}>
+              首页
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              上一页
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              下一页
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={page >= totalPages}
+              onClick={() => setPage(totalPages)}
+            >
+              末页
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <LibraryEditDialog
         open={editOpen}
