@@ -1,0 +1,232 @@
+package model
+
+import "strings"
+
+// 刮削写入策略。
+const (
+	ScrapeWritePolicyFillMissing = "fill_missing"
+	ScrapeWritePolicyOverwrite   = "overwrite"
+	ScrapeWritePolicyPreviewOnly = "preview_only"
+)
+
+// NFO 命名策略。
+const (
+	ScrapeNamingAuto    = "auto"
+	ScrapeNamingFolder  = "folder"
+	ScrapeNamingPerFile = "per_file"
+)
+
+// 刮削条目状态。
+const (
+	ScrapeStatusPending = "pending"
+	ScrapeStatusMatched = "matched"
+	ScrapeStatusApplied = "applied"
+	ScrapeStatusFailed  = "failed"
+	ScrapeStatusSkipped = "skipped"
+)
+
+// 媒体类型。
+const (
+	ScrapeMediaTypeMovie   = "movie"
+	ScrapeMediaTypeTVShow  = "tvshow"
+	ScrapeMediaTypeEpisode = "episode"
+	ScrapeMediaTypeAdult   = "adult"
+)
+
+// 图片类型。
+const (
+	ScrapeImagePoster = "poster"
+	ScrapeImageFanart = "fanart"
+	ScrapeImageThumb  = "thumb"
+)
+
+// ScrapeProviderConfig 单个刮削来源的配置。
+//
+// APIKey/Token 只落盘在受 JWT 保护的 settings.json 中，HTTP 返回时统一掩码。
+type ScrapeProviderConfig struct {
+	Enabled  bool              `json:"enabled"`
+	Priority int               `json:"priority"`
+	Language string            `json:"language,omitempty"`
+	APIKey   string            `json:"apiKey,omitempty"`
+	Token    string            `json:"token,omitempty"`
+	BaseURL  string            `json:"baseUrl,omitempty"`
+	Options  map[string]string `json:"options,omitempty"`
+}
+
+// ScrapeSettings 刮削配置（settings.json 的 scrape 段）。
+type ScrapeSettings struct {
+	// Configured 用于把「旧配置缺 scrape 段」与「用户显式关闭」区分开。
+	Configured         bool                            `json:"configured"`
+	Enabled            bool                            `json:"enabled"`
+	Roots              []string                        `json:"roots"`
+	WritePolicy        string                          `json:"writePolicy"`
+	NFONaming          string                          `json:"nfoNaming"`
+	DownloadImages     bool                            `json:"downloadImages"`
+	ImageTypes         []string                        `json:"imageTypes"`
+	AutoSearch         bool                            `json:"autoSearch"`
+	AutoApply          bool                            `json:"autoApply"`
+	AutoApplyThreshold float64                         `json:"autoApplyThreshold"`
+	Concurrency        int                             `json:"concurrency"`
+	RefreshEmby        bool                            `json:"refreshEmby"`
+	Providers          map[string]ScrapeProviderConfig `json:"providers,omitempty"`
+}
+
+// DefaultScrapeSettings 新装默认值：关闭状态，仅内置来源声明，不影响现有播放链路。
+func DefaultScrapeSettings() ScrapeSettings {
+	return ScrapeSettings{
+		Configured:         true,
+		Enabled:            false,
+		Roots:              []string{},
+		WritePolicy:        ScrapeWritePolicyFillMissing,
+		NFONaming:          ScrapeNamingAuto,
+		DownloadImages:     true,
+		ImageTypes:         []string{ScrapeImagePoster, ScrapeImageFanart},
+		AutoSearch:         true,
+		AutoApply:          false,
+		AutoApplyThreshold: 0.9,
+		Concurrency:        2,
+		RefreshEmby:        true,
+		Providers: map[string]ScrapeProviderConfig{
+			"tmdb": {
+				Enabled:  true,
+				Priority: 10,
+				Language: "zh-CN",
+				BaseURL:  "https://api.themoviedb.org/3",
+			},
+			"remote": {
+				Enabled:  false,
+				Priority: 100,
+			},
+		},
+	}
+}
+
+// Normalize 补齐空值/非法枚举，保持旧配置可运行。
+func (s *ScrapeSettings) Normalize() {
+	if s == nil {
+		return
+	}
+	if s.WritePolicy == "" {
+		s.WritePolicy = ScrapeWritePolicyFillMissing
+	}
+	switch s.WritePolicy {
+	case ScrapeWritePolicyFillMissing, ScrapeWritePolicyOverwrite, ScrapeWritePolicyPreviewOnly:
+	default:
+		s.WritePolicy = ScrapeWritePolicyFillMissing
+	}
+	if s.NFONaming == "" {
+		s.NFONaming = ScrapeNamingAuto
+	}
+	switch s.NFONaming {
+	case ScrapeNamingAuto, ScrapeNamingFolder, ScrapeNamingPerFile:
+	default:
+		s.NFONaming = ScrapeNamingAuto
+	}
+	if len(s.ImageTypes) == 0 {
+		s.ImageTypes = []string{ScrapeImagePoster, ScrapeImageFanart}
+	}
+	if s.Concurrency <= 0 {
+		s.Concurrency = 2
+	}
+	if s.Concurrency > 8 {
+		s.Concurrency = 8
+	}
+	if s.AutoApplyThreshold <= 0 {
+		s.AutoApplyThreshold = 0.9
+	}
+	if s.AutoApplyThreshold > 1 {
+		s.AutoApplyThreshold = 1
+	}
+	if s.Providers == nil {
+		s.Providers = map[string]ScrapeProviderConfig{}
+	}
+	defaults := DefaultScrapeSettings().Providers
+	for id, def := range defaults {
+		cur, ok := s.Providers[id]
+		if !ok {
+			s.Providers[id] = def
+			continue
+		}
+		if cur.Priority == 0 {
+			cur.Priority = def.Priority
+		}
+		if cur.Language == "" {
+			cur.Language = def.Language
+		}
+		if cur.BaseURL == "" {
+			cur.BaseURL = def.BaseURL
+		}
+		s.Providers[id] = cur
+	}
+}
+
+// Clone 深拷贝，供设置快照/HTTP 返回使用。
+func (s ScrapeSettings) Clone() ScrapeSettings {
+	out := s
+	out.Roots = append([]string(nil), s.Roots...)
+	out.ImageTypes = append([]string(nil), s.ImageTypes...)
+	if s.Providers != nil {
+		out.Providers = make(map[string]ScrapeProviderConfig, len(s.Providers))
+		for id, p := range s.Providers {
+			cp := p
+			if p.Options != nil {
+				cp.Options = make(map[string]string, len(p.Options))
+				for k, v := range p.Options {
+					cp.Options[k] = v
+				}
+			}
+			out.Providers[id] = cp
+		}
+	}
+	return out
+}
+
+// EffectiveRoots 返回去空白、去重后的扫描根目录。
+func (s ScrapeSettings) EffectiveRoots() []string {
+	seen := make(map[string]struct{}, len(s.Roots))
+	out := make([]string, 0, len(s.Roots))
+	for _, root := range s.Roots {
+		root = strings.TrimSpace(root)
+		if root == "" {
+			continue
+		}
+		if _, ok := seen[root]; ok {
+			continue
+		}
+		seen[root] = struct{}{}
+		out = append(out, root)
+	}
+	return out
+}
+
+// ScrapeItem 单个待刮削/已刮削的 STRM 条目（持久化在 SQLite）。
+type ScrapeItem struct {
+	ID            string  `json:"id"`
+	Root          string  `json:"root"`
+	StrmPath      string  `json:"strmPath"`
+	MediaType     string  `json:"mediaType"`
+	Title         string  `json:"title,omitempty"`
+	Year          int     `json:"year,omitempty"`
+	Season        int     `json:"season,omitempty"`
+	Episode       int     `json:"episode,omitempty"`
+	Code          string  `json:"code,omitempty"`
+	Status        string  `json:"status"`
+	MatchProvider string  `json:"matchProvider,omitempty"`
+	MatchID       string  `json:"matchId,omitempty"`
+	Confidence    float64 `json:"confidence,omitempty"`
+	NFOPath       string  `json:"nfoPath,omitempty"`
+	PosterPath    string  `json:"posterPath,omitempty"`
+	Error         string  `json:"error,omitempty"`
+	CreatedAt     int64   `json:"createdAt,omitempty"`
+	UpdatedAt     int64   `json:"updatedAt,omitempty"`
+}
+
+// ScrapeStats 刮削队列统计。
+type ScrapeStats struct {
+	Total   int `json:"total"`
+	Pending int `json:"pending"`
+	Matched int `json:"matched"`
+	Applied int `json:"applied"`
+	Failed  int `json:"failed"`
+	Skipped int `json:"skipped"`
+}

@@ -63,6 +63,7 @@ func (c *AppConfig) Snapshot() AppConfig {
 		// Settings 里有可变切片/指针字段：做一层深拷贝，避免调用者 append/mutation 穿透
 		out.Settings.StrmExtensions = append([]string(nil), c.Settings.StrmExtensions...)
 		out.Settings.DownloadExtensions = append([]string(nil), c.Settings.DownloadExtensions...)
+		out.Settings.Scrape = c.Settings.Scrape.Clone()
 		// 可变切片/指针字段：复制底层切片头指向的 backing array，避免 snapshot 的 append/mutation 穿透全局
 		if c.Settings.Strm.ForceProxyUaTokens != nil {
 			tokens := make([]string, len(c.Settings.Strm.ForceProxyUaTokens))

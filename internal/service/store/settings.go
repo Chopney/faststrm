@@ -321,6 +321,9 @@ func applyDefaults(out, def *model.Settings, eventTypesMissing bool) bool {
 	if applyMetadataDefaults(out, def) {
 		changed = true
 	}
+	if applyScrapeDefaults(out, def) {
+		changed = true
+	}
 	// 同步删除尚未启用时，缺字段默认开启试运行（首次勾选不会立刻真删）；
 	// 已经启用同步删除的老用户保持原值，避免升级后突然停止删除。
 	if !out.Emby.SyncDeleteDryRunProvided() && !out.Emby.SyncDeleteEnabled {
@@ -331,6 +334,21 @@ func applyDefaults(out, def *model.Settings, eventTypesMissing bool) bool {
 		changed = true
 	}
 	return changed
+}
+
+// applyScrapeDefaults 为旧配置补 scrape 段默认值。
+//
+// 用 Scrape.Configured 区分「旧配置缺字段」和「用户显式关闭刮削」：
+// 只有未配置过才整段复制默认值；已配置的只做运行期归一化，不覆盖用户选择。
+func applyScrapeDefaults(out, def *model.Settings) bool {
+	if !out.Scrape.Configured {
+		out.Scrape = def.Scrape.Clone()
+		out.Scrape.Configured = true
+		logger.S().Infof("[SettingsStore] 迁移: 补齐 scrape 默认配置")
+		return true
+	}
+	out.Scrape.Normalize()
+	return false
 }
 
 // applyStrmRuntimeDefaults 回填 STRM 路由的运行时数值默认值（0 = 旧配置未配置）。

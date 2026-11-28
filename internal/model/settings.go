@@ -42,6 +42,8 @@ type Settings struct {
 	CleanupOrphansDefaultsV1 bool                  `json:"cleanupOrphansDefaultsV1"`
 	Cleanup                  CleanupSettings       `json:"cleanup"`
 	CookieInspect            CookieInspectSettings `json:"cookieInspect"`
+	// Scrape 媒体刮削（Provider 来源、扫描根目录、NFO/图片写入策略）。
+	Scrape ScrapeSettings `json:"scrape"`
 
 	downloadExtensionsSet bool
 }
@@ -594,6 +596,7 @@ func DefaultSettings() *Settings {
 			Enabled:       boolPtr(true), // 默认开启主动巡检
 			IntervalHours: DefaultCookieInspectIntervalHours,
 		},
+		Scrape: DefaultScrapeSettings(),
 	}
 }
 

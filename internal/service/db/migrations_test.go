@@ -29,14 +29,14 @@ func TestMigrate_FreshDB_AllMigrationsApplied(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&cnt); err != nil {
 		t.Fatalf("schema_migrations missing: %v", err)
 	}
-	if cnt != 2 {
-		t.Errorf("want 2, got %d", cnt)
+	if cnt != 3 {
+		t.Errorf("want 3, got %d", cnt)
 	}
-	if v := CurrentMigrationVersion(db); v != 2 {
-		t.Errorf("want v2, got v%d", v)
+	if v := CurrentMigrationVersion(db); v != 3 {
+		t.Errorf("want v3, got v%d", v)
 	}
 
-	for _, tbl := range []string{"files", "folders", "strm_exec_history", "managed_strms", "schema_migrations"} {
+	for _, tbl := range []string{"files", "folders", "strm_exec_history", "managed_strms", "scrape_items", "scrape_raw", "schema_migrations"} {
 		var c int
 		_ = db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&c)
 		if c != 1 {
@@ -72,8 +72,8 @@ func TestMigrate_Idempotent_NoDupExec(t *testing.T) {
 	}
 	var cnt int
 	_ = db2.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&cnt)
-	if cnt != 2 {
-		t.Errorf("want still 2 records, got %d", cnt)
+	if cnt != 3 {
+		t.Errorf("want still 3 records, got %d", cnt)
 	}
 	_ = db2.QueryRow(`SELECT COUNT(*) FROM files WHERE file_id=1`).Scan(&cnt)
 	if cnt != 1 {

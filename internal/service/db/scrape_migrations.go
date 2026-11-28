@@ -1,0 +1,51 @@
+package db
+
+import "database/sql"
+
+// 刮削相关表：P0 只保存条目与各来源原始结果；批量 job/字段级来源在后续迁移补。
+func init() {
+	RegisterMigration(3, "scrape_tables", func(tx *sql.Tx) error {
+		stmts := []string{
+			`CREATE TABLE IF NOT EXISTS scrape_items (
+				id             TEXT PRIMARY KEY,
+				root           TEXT NOT NULL DEFAULT '',
+				strm_path      TEXT NOT NULL UNIQUE,
+				media_type     TEXT NOT NULL DEFAULT '',
+				title          TEXT NOT NULL DEFAULT '',
+				year           INTEGER NOT NULL DEFAULT 0,
+				season         INTEGER NOT NULL DEFAULT 0,
+				episode        INTEGER NOT NULL DEFAULT 0,
+				code           TEXT NOT NULL DEFAULT '',
+				status         TEXT NOT NULL DEFAULT 'pending',
+				match_provider TEXT NOT NULL DEFAULT '',
+				match_id       TEXT NOT NULL DEFAULT '',
+				confidence     REAL NOT NULL DEFAULT 0,
+				nfo_path       TEXT NOT NULL DEFAULT '',
+				poster_path    TEXT NOT NULL DEFAULT '',
+				error          TEXT NOT NULL DEFAULT '',
+				created_at     INTEGER NOT NULL DEFAULT 0,
+				updated_at     INTEGER NOT NULL DEFAULT 0
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_scrape_items_status ON scrape_items(status)`,
+			`CREATE INDEX IF NOT EXISTS idx_scrape_items_root ON scrape_items(root)`,
+			`CREATE TABLE IF NOT EXISTS scrape_raw (
+				item_id    TEXT NOT NULL,
+				provider   TEXT NOT NULL,
+				payload    TEXT NOT NULL,
+				fetched_at INTEGER NOT NULL DEFAULT 0,
+				PRIMARY KEY (item_id, provider)
+			)`,
+		}
+		for _, stmt := range stmts {
+			if _, err := tx.Exec(stmt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	// migrations.go 的 init 在其文件内先执行，officialRegistry 快照会漏掉本文件的 v3；
+	// 这里补一次快照，保证测试隔离恢复时包含刮削表。
+	officialRegistry = make([]migration, len(registry))
+	copy(officialRegistry, registry)
+}
