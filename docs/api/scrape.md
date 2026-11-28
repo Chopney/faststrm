@@ -38,7 +38,7 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 | GET | `/api/scrape/sources` | 来源描述、启用/配置状态 |
 | GET | `/api/scrape/settings` | 读取刮削设置（密钥掩码） |
 | POST | `/api/scrape/settings` | 局部更新；`providers` 按来源合并 |
-| POST | `/api/scrape/scan` | 扫描 `roots`，生成/更新条目 |
+| POST | `/api/scrape/scan` | 扫描 `roots`，生成/更新条目；发现既有 NFO 时直接导入为已刮削 |
 | GET | `/api/scrape/items?status=&q=&limit=&offset=` | 队列 |
 | GET | `/api/scrape/item?id=` | 条目 + 各来源原始结果 |
 | POST | `/api/scrape/search` | body `{id}`，多来源搜索并保存候选 |
@@ -57,7 +57,25 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 | GET | `/api/scrape/job?id=` | 单个批量任务 |
 | POST | `/api/scrape/job/cancel` | body `{id}`，取消运行中的任务 |
 
-## 3.1 批量任务
+## 3.1 扫描与既有 NFO 导入
+
+扫描不仅发现 `.strm`，也会检查同目录是否已有刮削结果：
+
+- `<basename>.nfo`
+- `movie.nfo`
+
+如果 NFO 可解析，扫描会：
+
+1. 解析标题、原名、简介、年份、发行日期、时长、评分、片商、发行、系列、演员、导演、标签、类型
+2. 读取同目录 `poster.jpg`、`<basename>-poster.jpg` 等本地海报
+3. 直接将条目标记为 `applied`，写入 `scrape_metadata`
+4. 不再进入 `pending`，不会再次触发网络刮削
+
+已经处于 `pending` 的旧条目，重新扫描时若发现 NFO，也会自动升级为 `applied`。
+
+`ScanResult.imported` 返回本次从既有 NFO 导入的条目数。
+
+## 3.2 批量任务
 
 `mode=search` 只搜索并保存候选；`mode=auto` 在搜索后按 `autoApplyThreshold` 自动应用最高分候选。默认处理 `pending/matched`，可用 `status` 限定；`limit` 最大 2000。
 
@@ -69,7 +87,7 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 
 前端在 `/scrape` 页面显示进度卡片，并支持取消；SSE 断线时轮询 `/api/scrape/job` 兜底。
 
-## 3.2 自动调度
+## 3.3 自动调度
 
 `scrape.schedule` 支持三种模式：
 
@@ -79,7 +97,7 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 
 调度器每分钟检查一次；有新任务运行时跳过；到期后创建 `mode=auto`、最多 200 条的批量任务，并把 `lastRunAt` 写回配置。即使没有待处理条目也会记录本次执行，避免每分钟重复触发。调度使用服务器本地时区。
 
-## 3.3 多源字段对比
+## 3.4 多源字段对比
 
 `POST /api/scrape/compare` 会为每个已启用来源的最佳候选拉取详情并保存到 `scrape_raw.metadata`，返回：
 
@@ -91,7 +109,7 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 
 `apply` 可带 `fieldSources`，例如 `{"title":"javdb","poster":"javbus"}`，FastStrm 会以合并结果为底覆盖指定字段后再写 NFO/图片。前端在详情弹窗中可逐字段选择来源。
 
-## 3.4 媒体库浏览与编辑
+## 3.5 媒体库浏览与编辑
 
 `GET /api/scrape/library` 返回条目与已保存的完整元数据（`scrape_metadata`），前端「媒体库浏览」以海报卡片展示。接口支持：
 
@@ -153,7 +171,7 @@ https://www.themoviedb.org/movie/xxxx
 https://www.themoviedb.org/tv/xxxx
 ```
 
-## 3.5 候选处理与预览
+## 3.6 候选处理与预览
 
 候选分两阶段：
 
