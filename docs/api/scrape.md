@@ -8,7 +8,7 @@
 - FastStrm 只管理 STRM 文件，不下载视频；刮削**在本地媒体库**的 `.strm` 旁写出 `.nfo` 与图片。
 - 默认 `fill_missing`：已有 NFO/图片不覆盖；`overwrite` 才覆盖（NFO 先备份）；`preview_only` 只返回计划路径。
 - 需要 Emby 媒体库开启「NFO 元数据读取」；若 Emby 同时开启「写 NFO」，两边会互相覆盖，建议关闭 Emby 的 NFO 写入。
-- 内置来源：TMDB（电影/剧集）、DMM/FANZA、FC2/FC2PPVDB/JavBus/JavDB/AVSOX/Jav321/ThePornDB（番号类成人内容）、外部刮削服务（sidecar）。
+- 内置来源：TMDB（电影/剧集）、DMM/FANZA、FC2/FC2PPVDB/JavBus/JavDB/AVSOX/Jav321/JavLibrary/AVBase/Airav/ThePornDB（番号类成人内容）、外部刮削服务（sidecar）。
 
 ## 2. 设置项
 
@@ -25,7 +25,7 @@
 | `concurrency` | `2` | 批量任务的并发条目数（1-8） |
 | `refreshEmby` | `true` | 写完后调用 Emby 按目录刷新 |
 | `schedule` | 关闭 | 自动刮削：`enabled/mode(interval/daily/weekly)/intervalMinutes/time/weekdays/lastRunAt` |
-| `providers` | 内置 tmdb/dmm/fc2/fc2ppvdb/javbus/javdb/avsox/jav321/theporndb/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl/options` |
+| `providers` | 内置 tmdb/dmm/fc2/fc2ppvdb/javbus/javdb/avsox/jav321/javlibrary/avbase/airav/theporndb/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl/options` |
 
 HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持原密钥」，传空字符串表示清空。
 
@@ -135,6 +135,18 @@ POST `/search` 表单（字段 `sn`）按番号检索，命中后重定向到 `/
 ### ThePornDB
 
 通过 Stash-box GraphQL 检索 `searchScene`/`findScene`，适合欧美场景；需要 API Token（`token`），Base URL 默认 `https://theporndb.net/graphql`。时长按秒返回，写入 NFO 时换算为分钟。
+
+### JavLibrary
+
+按番号请求 `/cn/vl_searchbyid.php?keyword=...`，唯一命中会直接进入详情页；解析番号、标题、发行日期、时长、片商/发行、导演、演员、类型、封面与评分。默认带 `over18=18` Cookie，可在 `options.cookie` 覆盖。
+
+### AVBase
+
+Next.js 站点，读取页面内嵌 `__NEXT_DATA__`：`/works?q=` 搜索 `pageProps.works`，详情读取 `pageProps.work`；解析标题、日期、时长、片商/发行/系列/导演、演员、类型与商品图。不依赖公开 API。
+
+### Airav
+
+按番号请求 `/search_result?kw=...`，解析 `oneVideo` 结果；详情页解析番号/标题、演员、片商、日期、类型、封面与简介。适合 Caribbeancom/1pondo/10musume/Pacopacomama 等来源番号。
 
 ## 6. 外部刮削服务（sidecar）
 
