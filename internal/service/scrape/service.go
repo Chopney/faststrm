@@ -92,6 +92,14 @@ type Detail struct {
 	Raw  map[string]json.RawMessage `json:"raw,omitempty"`
 }
 
+// LibraryItem 媒体库条目（含已保存的完整元数据）。
+type LibraryItem struct {
+	Item      model.ScrapeItem `json:"item"`
+	Metadata  *Metadata        `json:"metadata,omitempty"`
+	SourceURL string           `json:"sourceUrl,omitempty"`
+	PosterURL string           `json:"posterUrl,omitempty"`
+}
+
 func (s *Service) cfg() model.ScrapeSettings {
 	if s.opts.Settings == nil {
 		return model.DefaultScrapeSettings()
@@ -469,10 +477,14 @@ func (s *Service) Apply(ctx context.Context, id string, req ApplyRequest) (Apply
 		item.Status = model.ScrapeStatusMatched
 		item.Error = "仅预览：未写入文件"
 		item.NFOPath = ""
+		_ = s.saveMetadata(ctx, item.ID, meta)
 		if err := s.opts.Repo.Update(ctx, item); err != nil {
 			return ApplyResult{}, err
 		}
 		return ApplyResult{Item: *item, Result: written}, nil
+	}
+	if err := s.saveMetadata(ctx, item.ID, meta); err != nil {
+		return ApplyResult{}, err
 	}
 	item.Status = model.ScrapeStatusApplied
 	item.MatchProvider = providerID
@@ -512,6 +524,174 @@ func (s *Service) Stats(ctx context.Context) (model.ScrapeStats, error) {
 		return model.ScrapeStats{}, fmt.Errorf("刮削存储未初始化")
 	}
 	return s.opts.Repo.Stats(ctx)
+}
+
+// Library 媒体库列表：条目 + 已保存的完整元数据。
+func (s *Service) Library(ctx context.Context, status, query string, limit, offset int) ([]LibraryItem, int, error) {
+	if s.opts.Repo == nil {
+		return nil, 0, fmt.Errorf("刮削存储未初始化")
+	}
+	items, total, err := s.opts.Repo.List(ctx, status, query, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]LibraryItem, 0, len(items))
+	for _, item := range items {
+		entry := LibraryItem{Item: item}
+		if meta, sourceURL := s.loadMetadata(ctx, item.ID); meta != nil {
+			entry.Metadata = meta
+			entry.SourceURL = sourceURL
+			entry.PosterURL = firstURL(meta.PosterURLs)
+		}
+		out = append(out, entry)
+	}
+	return out, total, nil
+}
+
+// GetLibraryItem 单个媒体库条目。
+func (s *Service) GetLibraryItem(ctx context.Context, id string) (*LibraryItem, error) {
+	if s.opts.Repo == nil {
+		return nil, fmt.Errorf("刮削存储未初始化")
+	}
+	item, err := s.opts.Repo.Get(ctx, id)
+	if err != nil || item == nil {
+		return nil, err
+	}
+	out := &LibraryItem{Item: *item}
+	if meta, sourceURL := s.loadMetadata(ctx, item.ID); meta != nil {
+		out.Metadata = meta
+		out.SourceURL = sourceURL
+		out.PosterURL = firstURL(meta.PosterURLs)
+	}
+	return out, nil
+}
+
+// UpdateMetadata 保存手工编辑的元数据，并按需写 NFO/图片。
+func (s *Service) UpdateMetadata(ctx context.Context, id string, meta *Metadata, writeNFO, writeImages, overwrite bool) (*LibraryItem, error) {
+	if s.opts.Repo == nil {
+		return nil, fmt.Errorf("刮削存储未初始化")
+	}
+	if meta == nil || strings.TrimSpace(meta.Title) == "" {
+		return nil, fmt.Errorf("标题不能为空")
+	}
+	item, err := s.opts.Repo.Get(ctx, id)
+	if err != nil || item == nil {
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("条目不存在")
+	}
+	cfg := s.cfg()
+	written := WriteResult{}
+	if writeNFO {
+		writePolicy := cfg.WritePolicy
+		if overwrite || writePolicy == model.ScrapeWritePolicyPreviewOnly {
+			writePolicy = model.ScrapeWritePolicyOverwrite
+		}
+		written, err = s.writer.Write(ctx, *item, meta, WriteOptions{
+			WritePolicy:    writePolicy,
+			Naming:         cfg.NFONaming,
+			DownloadImages: cfg.DownloadImages && writeImages,
+			ImageTypes:     cfg.ImageTypes,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := s.saveMetadata(ctx, item.ID, meta); err != nil {
+		return nil, err
+	}
+	item.Title = meta.Title
+	item.Year = meta.Year
+	item.Code = meta.Code
+	item.MatchProvider = meta.Provider
+	item.MatchID = meta.ProviderID
+	item.Confidence = 1
+	item.Error = ""
+	if writeNFO {
+		item.Status = model.ScrapeStatusApplied
+		item.NFOPath = written.NFOPath
+		if len(written.ImagePaths) > 0 {
+			item.PosterPath = written.ImagePaths[0]
+		}
+	} else {
+		item.Status = model.ScrapeStatusMatched
+	}
+	if err := s.opts.Repo.Update(ctx, item); err != nil {
+		return nil, err
+	}
+	if writeNFO && cfg.RefreshEmby && s.opts.Refresh != nil && written.NFOPath != "" {
+		_ = s.opts.Refresh(ctx, written.NFOPath)
+	}
+	return s.GetLibraryItem(ctx, id)
+}
+
+// RescrapeURL 用受支持的详情页 URL 重新刮削条目。
+func (s *Service) RescrapeURL(ctx context.Context, id, rawURL string) (*LibraryItem, error) {
+	if s.opts.Repo == nil || s.opts.Registry == nil {
+		return nil, fmt.Errorf("刮削服务未初始化")
+	}
+	item, err := s.opts.Repo.Get(ctx, id)
+	if err != nil || item == nil {
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("条目不存在")
+	}
+	cfg := s.cfg()
+	resolution, err := ResolveSourceURL(rawURL, cfg, s.opts.Registry)
+	if err != nil {
+		return nil, err
+	}
+	provider, ok := s.opts.Registry.Build(resolution.Provider, cfg.Providers[resolution.Provider])
+	if !ok {
+		return nil, fmt.Errorf("来源未注册: %s", resolution.Provider)
+	}
+	meta, err := provider.Fetch(ctx, resolution.Candidate)
+	if err != nil {
+		item.Status = model.ScrapeStatusFailed
+		item.Error = err.Error()
+		_ = s.opts.Repo.Update(ctx, item)
+		return nil, err
+	}
+	if meta.SourceURL == "" {
+		meta.SourceURL = strings.TrimSpace(rawURL)
+	}
+	if err := s.saveMetadata(ctx, item.ID, meta); err != nil {
+		return nil, err
+	}
+	item.Status = model.ScrapeStatusMatched
+	item.MatchProvider = resolution.Provider
+	item.MatchID = resolution.Candidate.ID
+	item.Title = meta.Title
+	item.Year = meta.Year
+	item.Code = meta.Code
+	item.Confidence = 1
+	item.Error = ""
+	if err := s.opts.Repo.Update(ctx, item); err != nil {
+		return nil, err
+	}
+	return s.GetLibraryItem(ctx, id)
+}
+
+func (s *Service) saveMetadata(ctx context.Context, itemID string, meta *Metadata) error {
+	payload, err := json.Marshal(meta)
+	if err != nil {
+		return err
+	}
+	return s.opts.Repo.SaveMetadata(ctx, itemID, payload, meta.SourceURL)
+}
+
+func (s *Service) loadMetadata(ctx context.Context, itemID string) (*Metadata, string) {
+	payload, sourceURL, err := s.opts.Repo.GetMetadata(ctx, itemID)
+	if err != nil || len(payload) == 0 {
+		return nil, ""
+	}
+	var meta Metadata
+	if err := json.Unmarshal(payload, &meta); err != nil {
+		return nil, ""
+	}
+	return &meta, sourceURL
 }
 
 func (s *Service) loadSourceMetadata(ctx context.Context, itemID string, cfg model.ScrapeSettings) (map[string]*Metadata, []string) {

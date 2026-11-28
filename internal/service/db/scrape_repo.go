@@ -166,6 +166,35 @@ func (r *ScrapeRepo) ListForBatch(ctx context.Context, status string, limit int)
 	return out, rows.Err()
 }
 
+// SaveMetadata 保存编辑/刮削后的完整元数据。
+func (r *ScrapeRepo) SaveMetadata(ctx context.Context, itemID string, payload []byte, sourceURL string) error {
+	if r == nil || r.db == nil {
+		return fmt.Errorf("scrape repo 未初始化")
+	}
+	_, err := r.db.ExecContext(ctx, `INSERT INTO scrape_metadata (item_id, payload, source_url, updated_at)
+		VALUES (?,?,?,?)
+		ON CONFLICT(item_id) DO UPDATE SET payload=excluded.payload,
+		source_url=excluded.source_url, updated_at=excluded.updated_at`,
+		itemID, string(payload), sourceURL, time.Now().UnixMilli())
+	return err
+}
+
+// GetMetadata 读取完整元数据；不存在返回 (nil,"",nil)。
+func (r *ScrapeRepo) GetMetadata(ctx context.Context, itemID string) ([]byte, string, error) {
+	if r == nil || r.db == nil {
+		return nil, "", fmt.Errorf("scrape repo 未初始化")
+	}
+	var payload, sourceURL string
+	err := r.db.QueryRowContext(ctx, `SELECT payload, source_url FROM scrape_metadata WHERE item_id=?`, itemID).Scan(&payload, &sourceURL)
+	if err == sql.ErrNoRows {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return []byte(payload), sourceURL, nil
+}
+
 // SaveRaw 保存某来源的原始响应。
 func (r *ScrapeRepo) SaveRaw(ctx context.Context, itemID, provider string, payload []byte) error {
 	if r == nil || r.db == nil {

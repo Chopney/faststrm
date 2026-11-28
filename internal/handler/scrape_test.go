@@ -215,6 +215,53 @@ func TestScrapeCompareEndpoint(t *testing.T) {
 	}
 }
 
+func TestScrapeLibraryAndMetadataEdit(t *testing.T) {
+	deps, _ := newScrapeTestDeps(t)
+	if code := doJSON(t, HandleScrapeScanPOST(deps), http.MethodPost, "/api/scrape/scan", nil, nil); code != http.StatusOK {
+		t.Fatalf("scan code = %d", code)
+	}
+	var list struct {
+		Items []model.ScrapeItem `json:"items"`
+	}
+	if code := doJSON(t, HandleScrapeItemsGET(deps), http.MethodGet, "/api/scrape/items", nil, &list); code != http.StatusOK || len(list.Items) != 1 {
+		t.Fatalf("list code=%d items=%+v", code, list.Items)
+	}
+	item := list.Items[0]
+	if code := doJSON(t, HandleScrapeSearchPOST(deps), http.MethodPost, "/api/scrape/search", map[string]string{"id": item.ID}, nil); code != http.StatusOK {
+		t.Fatalf("search code = %d", code)
+	}
+	if code := doJSON(t, HandleScrapeApplyPOST(deps), http.MethodPost, "/api/scrape/apply", map[string]any{
+		"id": item.ID, "provider": "fake", "candidateId": "1", "writeImages": false,
+	}, nil); code != http.StatusOK {
+		t.Fatalf("apply code = %d", code)
+	}
+
+	var lib struct {
+		Items []scrape.LibraryItem `json:"items"`
+	}
+	if code := doJSON(t, HandleScrapeLibraryGET(deps), http.MethodGet, "/api/scrape/library", nil, &lib); code != http.StatusOK || len(lib.Items) != 1 {
+		t.Fatalf("library code=%d items=%+v", code, lib.Items)
+	}
+	if lib.Items[0].Metadata == nil || lib.Items[0].Metadata.Title != "Test Movie" {
+		t.Fatalf("metadata = %+v", lib.Items[0].Metadata)
+	}
+
+	var updated scrape.LibraryItem
+	if code := doJSON(t, HandleScrapeMetadataPUT(deps), http.MethodPut, "/api/scrape/item/metadata", map[string]any{
+		"id": item.ID,
+		"metadata": map[string]any{
+			"provider": "fake", "providerId": "1", "title": "Edited Title", "year": 2024,
+			"code": "TEST-1", "plot": "edited plot",
+		},
+		"writeNfo": false,
+	}, &updated); code != http.StatusOK {
+		t.Fatalf("metadata update code = %d", code)
+	}
+	if updated.Metadata == nil || updated.Metadata.Title != "Edited Title" || updated.Item.Status != model.ScrapeStatusMatched {
+		t.Fatalf("updated = %+v", updated)
+	}
+}
+
 func TestScrapeBatchAuto(t *testing.T) {
 	deps, mediaDir := newScrapeTestDeps(t)
 	if code := doJSON(t, HandleScrapeScanPOST(deps), http.MethodPost, "/api/scrape/scan", nil, nil); code != http.StatusOK {

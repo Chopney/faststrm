@@ -435,6 +435,111 @@ func HandleScrapeComparePOST(deps ScrapeDeps) http.HandlerFunc {
 	}
 }
 
+// HandleScrapeLibraryGET GET /api/scrape/library?status=&q=&limit=&offset=
+func HandleScrapeLibraryGET(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusOK, map[string]any{"items": []any{}, "total": 0})
+			return
+		}
+		q := r.URL.Query()
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		offset, _ := strconv.Atoi(q.Get("offset"))
+		items, total, err := deps.Service.Library(r.Context(), q.Get("status"), q.Get("q"), limit, offset)
+		if err != nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if items == nil {
+			items = []scrape.LibraryItem{}
+		}
+		httpx.WriteJson(w, http.StatusOK, map[string]any{"items": items, "total": total})
+	}
+}
+
+// HandleScrapeLibraryItemGET GET /api/scrape/library/item?id=
+func HandleScrapeLibraryItemGET(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": "刮削服务未初始化"})
+			return
+		}
+		item, err := deps.Service.GetLibraryItem(r.Context(), strings.TrimSpace(r.URL.Query().Get("id")))
+		if err != nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if item == nil {
+			httpx.WriteJson(w, http.StatusNotFound, map[string]string{"error": "条目不存在"})
+			return
+		}
+		httpx.WriteJson(w, http.StatusOK, item)
+	}
+}
+
+type scrapeMetadataBody struct {
+	ID          string           `json:"id"`
+	Metadata    *scrape.Metadata `json:"metadata"`
+	WriteNFO    *bool            `json:"writeNfo"`
+	WriteImages *bool            `json:"writeImages"`
+	Overwrite   bool             `json:"overwrite"`
+}
+
+// HandleScrapeMetadataPUT PUT /api/scrape/item/metadata
+func HandleScrapeMetadataPUT(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": "刮削服务未初始化"})
+			return
+		}
+		var body scrapeMetadataBody
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&body); err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+			return
+		}
+		writeNFO := true
+		if body.WriteNFO != nil {
+			writeNFO = *body.WriteNFO
+		}
+		writeImages := true
+		if body.WriteImages != nil {
+			writeImages = *body.WriteImages
+		}
+		item, err := deps.Service.UpdateMetadata(r.Context(), strings.TrimSpace(body.ID), body.Metadata, writeNFO, writeImages, body.Overwrite)
+		if err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		httpx.WriteJson(w, http.StatusOK, item)
+	}
+}
+
+type scrapeRescrapeBody struct {
+	ID  string `json:"id"`
+	URL string `json:"url"`
+}
+
+// HandleScrapeRescrapePOST POST /api/scrape/item/rescrape
+func HandleScrapeRescrapePOST(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": "刮削服务未初始化"})
+			return
+		}
+		var body scrapeRescrapeBody
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+			return
+		}
+		item, err := deps.Service.RescrapeURL(r.Context(), strings.TrimSpace(body.ID), body.URL)
+		if err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		httpx.WriteJson(w, http.StatusOK, item)
+	}
+}
+
 // HandleScrapeSkipPOST POST /api/scrape/skip {id}
 func HandleScrapeSkipPOST(deps ScrapeDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

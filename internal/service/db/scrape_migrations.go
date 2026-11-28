@@ -84,3 +84,24 @@ func init() {
 	officialRegistry = make([]migration, len(registry))
 	copy(officialRegistry, registry)
 }
+
+func init() {
+	RegisterMigration(5, "scrape_metadata", func(tx *sql.Tx) error {
+		stmts := []string{
+			`CREATE TABLE IF NOT EXISTS scrape_metadata (
+				item_id    TEXT PRIMARY KEY,
+				payload    TEXT NOT NULL DEFAULT '{}',
+				source_url TEXT NOT NULL DEFAULT '',
+				updated_at INTEGER NOT NULL DEFAULT 0
+			)`,
+		}
+		for _, stmt := range stmts {
+			if _, err := tx.Exec(stmt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	officialRegistry = make([]migration, len(registry))
+	copy(officialRegistry, registry)
+}
