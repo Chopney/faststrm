@@ -48,7 +48,8 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 | GET | `/api/scrape/stats` | 队列统计 |
 | GET | `/api/scrape/library?status=&q=&limit=&offset=` | 媒体库浏览（条目 + 完整元数据） |
 | GET | `/api/scrape/library/item?id=` | 单个媒体库条目 |
-| GET | `/api/scrape/asset?id=&type=&index=` | 媒体库本地预览图（公开只读） |
+| POST | `/api/scrape/candidate/preview` | 按需拉取候选详情并返回代理海报 URL |
+| GET | `/api/scrape/image?url=` | 候选/远程图片代理（公开，仅允许来源域名） |
 | PUT | `/api/scrape/item/metadata` | 保存人工编辑的元数据，可选写 NFO/图片 |
 | POST | `/api/scrape/item/rescrape` | body `{id,url}`，从受支持详情链接重新刮削 |
 | POST | `/api/scrape/jobs` | 创建批量任务；body `{mode,status,limit,overwrite,writeImages}` |
@@ -137,6 +138,21 @@ https://theporndb.net/scenes/xxxx
 https://www.themoviedb.org/movie/xxxx
 https://www.themoviedb.org/tv/xxxx
 ```
+
+## 3.5 候选处理与预览
+
+候选分两阶段：
+
+1. `POST /api/scrape/search` 只调用各 Provider 的 `Search`，候选仅含 `provider/id/title/code/score` 等轻量字段；不会为每个候选拉详情，避免一次搜索触发 N 次详情请求。
+2. 前端拿到候选后，对前 8 个候选调用 `POST /api/scrape/candidate/preview`，后端按 `provider + candidateId` 调 `Fetch` 拉详情，提取海报并返回：
+   ```json
+   {"provider":"javbus","id":"...","posterUrl":"/api/scrape/image?url=..."}
+   ```
+   海报通过 `/api/scrape/image` 代理，补齐 Referer 并受来源域名白名单限制；浏览器不直接访问源站图片。
+3. `POST /api/scrape/compare` 对每个来源的首选/已匹配候选拉完整元数据，生成字段级来源。
+4. `POST /api/scrape/apply` 用选中候选 + `fieldSources` 合并并写 NFO/图片，同时保存 `scrape_metadata`。
+
+因此候选卡片初始无图是正常的；前端会异步补水，期间显示「加载中…」，失败才显示「无图」。
 
 ## 4. NFO / 图片命名
 
