@@ -224,6 +224,36 @@ type ScrapeItem struct {
 	UpdatedAt     int64   `json:"updatedAt,omitempty"`
 }
 
+// 刮削任务状态/模式（P1 批量任务）。
+const (
+	ScrapeJobStatusQueued    = "queued"
+	ScrapeJobStatusRunning   = "running"
+	ScrapeJobStatusCompleted = "completed"
+	ScrapeJobStatusFailed    = "failed"
+	ScrapeJobStatusCancelled = "cancelled"
+
+	ScrapeJobModeSearch = "search" // 只搜索并保存候选
+	ScrapeJobModeAuto   = "auto"   // 搜索 + 达到阈值自动应用
+)
+
+// ScrapeJob 批量刮削任务（持久化在 SQLite）。
+type ScrapeJob struct {
+	ID        string `json:"id"`
+	Mode      string `json:"mode"`
+	Status    string `json:"status"`
+	Total     int    `json:"total"`
+	Processed int    `json:"processed"`
+	Succeeded int    `json:"succeeded"`
+	Failed    int    `json:"failed"`
+	Skipped   int    `json:"skipped"`
+	Current   string `json:"current,omitempty"`
+	Error     string `json:"error,omitempty"`
+	CreatedAt int64  `json:"createdAt,omitempty"`
+	UpdatedAt int64  `json:"updatedAt,omitempty"`
+	StartedAt int64  `json:"startedAt,omitempty"`
+	EndedAt   int64  `json:"endedAt,omitempty"`
+}
+
 // ScrapeStats 刮削队列统计。
 type ScrapeStats struct {
 	Total   int `json:"total"`

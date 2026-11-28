@@ -44,8 +44,43 @@ func init() {
 		return nil
 	})
 
-	// migrations.go 的 init 在其文件内先执行，officialRegistry 快照会漏掉本文件的 v3；
+	// migrations.go 的 init 在其文件内先执行，officialRegistry 快照会漏掉本文件的 v3/v4；
 	// 这里补一次快照，保证测试隔离恢复时包含刮削表。
+	officialRegistry = make([]migration, len(registry))
+	copy(officialRegistry, registry)
+}
+
+func init() {
+	RegisterMigration(4, "scrape_jobs", func(tx *sql.Tx) error {
+		stmts := []string{
+			`CREATE TABLE IF NOT EXISTS scrape_jobs (
+				id         TEXT PRIMARY KEY,
+				mode       TEXT NOT NULL DEFAULT 'auto',
+				status     TEXT NOT NULL DEFAULT 'queued',
+				total      INTEGER NOT NULL DEFAULT 0,
+				processed  INTEGER NOT NULL DEFAULT 0,
+				succeeded  INTEGER NOT NULL DEFAULT 0,
+				failed     INTEGER NOT NULL DEFAULT 0,
+				skipped    INTEGER NOT NULL DEFAULT 0,
+				current    TEXT NOT NULL DEFAULT '',
+				error      TEXT NOT NULL DEFAULT '',
+				created_at INTEGER NOT NULL DEFAULT 0,
+				updated_at INTEGER NOT NULL DEFAULT 0,
+				started_at INTEGER NOT NULL DEFAULT 0,
+				ended_at   INTEGER NOT NULL DEFAULT 0
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_scrape_jobs_status ON scrape_jobs(status)`,
+			`CREATE INDEX IF NOT EXISTS idx_scrape_jobs_created ON scrape_jobs(created_at)`,
+		}
+		for _, stmt := range stmts {
+			if _, err := tx.Exec(stmt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	// v4 在另一个 init 中注册；再次刷新快照，确保 resetForTest 能看到完整官方迁移。
 	officialRegistry = make([]migration, len(registry))
 	copy(officialRegistry, registry)
 }

@@ -131,6 +131,41 @@ func (r *ScrapeRepo) List(ctx context.Context, status, query string, limit, offs
 	return out, total, rows.Err()
 }
 
+// ListForBatch 返回批量任务候选（默认 pending/matched，按更新时间升序）。
+func (r *ScrapeRepo) ListForBatch(ctx context.Context, status string, limit int) ([]model.ScrapeItem, error) {
+	if r == nil || r.db == nil {
+		return nil, fmt.Errorf("scrape repo 未初始化")
+	}
+	if limit <= 0 || limit > 5000 {
+		limit = 500
+	}
+	query := `SELECT ` + scrapeItemColumns + ` FROM scrape_items`
+	var args []any
+	if status != "" {
+		query += ` WHERE status=?`
+		args = append(args, status)
+	} else {
+		query += ` WHERE status IN (?, ?)`
+		args = append(args, model.ScrapeStatusPending, model.ScrapeStatusMatched)
+	}
+	query += ` ORDER BY updated_at ASC LIMIT ?`
+	args = append(args, limit)
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]model.ScrapeItem, 0, limit)
+	for rows.Next() {
+		item, err := scanScrapeItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *item)
+	}
+	return out, rows.Err()
+}
+
 // SaveRaw 保存某来源的原始响应。
 func (r *ScrapeRepo) SaveRaw(ctx context.Context, itemID, provider string, payload []byte) error {
 	if r == nil || r.db == nil {

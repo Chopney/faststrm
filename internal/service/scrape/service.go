@@ -6,29 +6,35 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/wabisabi926/faststrm/internal/model"
 	"github.com/wabisabi926/faststrm/internal/service/db"
+	"github.com/wabisabi926/faststrm/internal/service/sse"
 )
 
 // Options Service 依赖。
 type Options struct {
 	Settings func() *model.Settings
 	Repo     *db.ScrapeRepo
+	Jobs     *db.ScrapeJobRepo
 	Registry *Registry
 	Refresh  func(ctx context.Context, path string) error
 }
 
 // Service 刮削编排。
 type Service struct {
-	opts   Options
-	writer *Writer
+	opts    Options
+	writer  *Writer
+	mu      sync.Mutex
+	cancels map[string]context.CancelFunc
 }
 
 // New 创建 Service。
 func New(opts Options) *Service {
-	return &Service{opts: opts, writer: NewWriter()}
+	return &Service{opts: opts, writer: NewWriter(), cancels: make(map[string]context.CancelFunc)}
 }
 
 // SourceInfo UI 用的来源状态。
@@ -475,4 +481,249 @@ func errorString(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+// BatchRequest 创建批量刮削任务的参数。
+type BatchRequest struct {
+	Mode        string `json:"mode"`
+	Status      string `json:"status"`
+	Limit       int    `json:"limit"`
+	Overwrite   bool   `json:"overwrite"`
+	WriteImages bool   `json:"writeImages"`
+}
+
+// StartBatch 创建并启动一个后台批量任务，立即返回任务快照。
+func (s *Service) StartBatch(ctx context.Context, req BatchRequest) (*model.ScrapeJob, error) {
+	if s.opts.Repo == nil || s.opts.Jobs == nil {
+		return nil, fmt.Errorf("刮削存储未初始化")
+	}
+	cfg := s.cfg()
+	if !cfg.Enabled {
+		return nil, fmt.Errorf("刮削未启用")
+	}
+	mode := strings.TrimSpace(req.Mode)
+	if mode == "" {
+		mode = model.ScrapeJobModeAuto
+	}
+	if mode != model.ScrapeJobModeAuto && mode != model.ScrapeJobModeSearch {
+		return nil, fmt.Errorf("mode 必须是 auto 或 search")
+	}
+	req.Mode = mode
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 200
+	}
+	if limit > 2000 {
+		limit = 2000
+	}
+	items, err := s.opts.Repo.ListForBatch(ctx, strings.TrimSpace(req.Status), limit)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return nil, fmt.Errorf("没有待处理的刮削条目")
+	}
+	job := &model.ScrapeJob{
+		ID:     uuid.NewString(),
+		Mode:   mode,
+		Status: model.ScrapeJobStatusQueued,
+		Total:  len(items),
+	}
+	if err := s.opts.Jobs.Create(ctx, job); err != nil {
+		return nil, err
+	}
+	runCtx, cancel := context.WithCancel(context.Background())
+	s.mu.Lock()
+	s.cancels[job.ID] = cancel
+	s.mu.Unlock()
+	snapshot := *job
+	go s.runBatch(runCtx, job, items, req)
+	return &snapshot, nil
+}
+
+// CancelBatch 取消运行中的批量任务。
+func (s *Service) CancelBatch(id string) error {
+	s.mu.Lock()
+	cancel := s.cancels[id]
+	s.mu.Unlock()
+	if cancel == nil {
+		return fmt.Errorf("任务不在运行")
+	}
+	cancel()
+	return nil
+}
+
+// GetBatch 读取任务。
+func (s *Service) GetBatch(ctx context.Context, id string) (*model.ScrapeJob, error) {
+	if s.opts.Jobs == nil {
+		return nil, fmt.Errorf("刮削任务存储未初始化")
+	}
+	return s.opts.Jobs.Get(ctx, id)
+}
+
+// ListBatches 列出最近任务。
+func (s *Service) ListBatches(ctx context.Context, limit int) ([]model.ScrapeJob, error) {
+	if s.opts.Jobs == nil {
+		return nil, fmt.Errorf("刮削任务存储未初始化")
+	}
+	return s.opts.Jobs.List(ctx, limit)
+}
+
+// RecoverBatches 服务启动时把中断任务标记失败。
+func (s *Service) RecoverBatches(ctx context.Context) error {
+	if s.opts.Jobs == nil {
+		return nil
+	}
+	return s.opts.Jobs.FailRunning(ctx)
+}
+
+type batchOutcome int
+
+const (
+	batchSucceeded batchOutcome = iota
+	batchFailed
+	batchSkipped
+)
+
+func (s *Service) runBatch(ctx context.Context, job *model.ScrapeJob, items []model.ScrapeItem, req BatchRequest) {
+	defer func() {
+		s.mu.Lock()
+		delete(s.cancels, job.ID)
+		s.mu.Unlock()
+	}()
+
+	cfg := s.cfg()
+	server := sse.GetServer()
+	now := time.Now().UnixMilli()
+
+	var jobMu sync.Mutex
+	job.Status = model.ScrapeJobStatusRunning
+	job.StartedAt = now
+	job.UpdatedAt = now
+	_ = s.opts.Jobs.Update(context.Background(), job)
+	server.EmitLog(job.ID, "info", fmt.Sprintf("批量刮削开始：%d 条，模式 %s，并发 %d", job.Total, job.Mode, cfg.Concurrency))
+
+	workers := cfg.Concurrency
+	if workers < 1 {
+		workers = 1
+	}
+	if workers > 8 {
+		workers = 8
+	}
+	if workers > len(items) {
+		workers = len(items)
+	}
+
+	ch := make(chan model.ScrapeItem)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for item := range ch {
+				if ctx.Err() != nil {
+					return
+				}
+				outcome, err := s.processBatchItem(ctx, item, req, cfg)
+				jobMu.Lock()
+				job.Processed++
+				job.Current = item.Title
+				switch outcome {
+				case batchSucceeded:
+					job.Succeeded++
+				case batchFailed:
+					job.Failed++
+					if err != nil {
+						job.Error = err.Error()
+					}
+				case batchSkipped:
+					job.Skipped++
+				}
+				processed := job.Processed
+				total := job.Total
+				succeeded := job.Succeeded
+				failed := job.Failed
+				skipped := job.Skipped
+				current := job.Current
+				job.UpdatedAt = time.Now().UnixMilli()
+				_ = s.opts.Jobs.Update(context.Background(), job)
+				jobMu.Unlock()
+
+				pct := 0.0
+				if total > 0 {
+					pct = float64(processed) / float64(total) * 100
+				}
+				server.EmitProgress(sse.ProgressPayload{
+					TaskID:         job.ID,
+					OverallPercent: fmt.Sprintf("%.2f", pct),
+					Stage:          "scraping",
+					StageDetail:    fmt.Sprintf("已处理 %d/%d（成功 %d，失败 %d，跳过 %d）", processed, total, succeeded, failed, skipped),
+				})
+				if err != nil {
+					server.EmitLog(job.ID, "warn", fmt.Sprintf("%s: %v", current, err))
+				}
+			}
+		}()
+	}
+
+feed:
+	for _, item := range items {
+		select {
+		case <-ctx.Done():
+			break feed
+		case ch <- item:
+		}
+	}
+	close(ch)
+	wg.Wait()
+
+	jobMu.Lock()
+	job.Current = ""
+	job.EndedAt = time.Now().UnixMilli()
+	job.UpdatedAt = job.EndedAt
+	status := model.ScrapeJobStatusCompleted
+	if ctx.Err() != nil {
+		status = model.ScrapeJobStatusCancelled
+	} else if job.Succeeded == 0 && job.Failed > 0 {
+		status = model.ScrapeJobStatusFailed
+	}
+	job.Status = status
+	_ = s.opts.Jobs.Update(context.Background(), job)
+	final := *job
+	jobMu.Unlock()
+
+	server.EmitComplete(sse.CompletePayload{
+		TaskID:     final.ID,
+		Status:     final.Status,
+		TotalFiles: final.Total,
+		DurationMs: final.EndedAt - final.StartedAt,
+		Error:      final.Error,
+	})
+}
+
+func (s *Service) processBatchItem(ctx context.Context, item model.ScrapeItem, req BatchRequest, cfg model.ScrapeSettings) (batchOutcome, error) {
+	res, err := s.Search(ctx, item.ID)
+	if err != nil {
+		return batchFailed, err
+	}
+	if len(res.Candidates) == 0 {
+		return batchFailed, fmt.Errorf("未找到候选")
+	}
+	if req.Mode != model.ScrapeJobModeAuto {
+		return batchSucceeded, nil
+	}
+	best := res.Candidates[0]
+	if best.Score < cfg.AutoApplyThreshold {
+		return batchSkipped, nil
+	}
+	_, err = s.Apply(ctx, item.ID, ApplyRequest{
+		Provider:    best.Provider,
+		CandidateID: best.ID,
+		Overwrite:   req.Overwrite,
+		WriteImages: req.WriteImages,
+	})
+	if err != nil {
+		return batchFailed, err
+	}
+	return batchSucceeded, nil
 }
