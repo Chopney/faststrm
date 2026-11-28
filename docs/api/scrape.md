@@ -46,6 +46,10 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 | POST | `/api/scrape/apply` | body `{id,provider,candidateId,overwrite,writeImages,fieldSources}` |
 | POST | `/api/scrape/skip` | body `{id}` |
 | GET | `/api/scrape/stats` | 队列统计 |
+| GET | `/api/scrape/library?status=&q=&limit=&offset=` | 媒体库浏览（条目 + 完整元数据） |
+| GET | `/api/scrape/library/item?id=` | 单个媒体库条目 |
+| PUT | `/api/scrape/item/metadata` | 保存人工编辑的元数据，可选写 NFO/图片 |
+| POST | `/api/scrape/item/rescrape` | body `{id,url}`，从受支持详情链接重新刮削 |
 | POST | `/api/scrape/jobs` | 创建批量任务；body `{mode,status,limit,overwrite,writeImages}` |
 | GET | `/api/scrape/jobs?limit=` | 最近批量任务 |
 | GET | `/api/scrape/job?id=` | 单个批量任务 |
@@ -84,6 +88,42 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 - `errors`：拉取失败的来源。
 
 `apply` 可带 `fieldSources`，例如 `{"title":"javdb","poster":"javbus"}`，FastStrm 会以合并结果为底覆盖指定字段后再写 NFO/图片。前端在详情弹窗中可逐字段选择来源。
+
+## 3.4 媒体库浏览与编辑
+
+`GET /api/scrape/library` 返回条目与已保存的完整元数据（`scrape_metadata`），前端「媒体库浏览」以海报卡片展示。
+
+- 编辑字段：标题、原名、番号、年份、发行日期、时长、评分、片商、发行、系列、简介、演员、导演、标签、类型、海报 URL。
+- `PUT /api/scrape/item/metadata` body：
+  ```json
+  {
+    "id": "...",
+    "metadata": {"title": "...", "year": 2024, "actors": ["..."]},
+    "writeNfo": true,
+    "writeImages": true,
+    "overwrite": true
+  }
+  ```
+  保存元数据到 `scrape_metadata`；`writeNfo=true` 时同步写 NFO/图片并刷新 Emby。
+- `POST /api/scrape/item/rescrape` body `{id,url}`：只接受受支持且已启用站点的详情页 URL，先校验域名/路径，再调用对应 Provider 的 `Fetch`，保存元数据并返回条目。
+
+支持的链接示例：
+
+```text
+https://www.javbus.com/ABP-123
+https://javdb.com/v/xxxx
+https://www.javlibrary.com/cn/?v=xxxx
+https://www.avbase.net/works/xxxx
+https://airav.io/video/xxxx
+https://www.jav321.com/video/xxxx
+https://avsox.click/cn/movies/xxxx
+https://video.dmm.co.jp/av/content/?id=xxxx
+https://adult.contents.fc2.com/article/xxxx/
+https://fc2ppvdb.com/articles/xxxx
+https://theporndb.net/scenes/xxxx
+https://www.themoviedb.org/movie/xxxx
+https://www.themoviedb.org/tv/xxxx
+```
 
 ## 4. NFO / 图片命名
 
