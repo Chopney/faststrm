@@ -93,9 +93,16 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 
 ## 3.4 媒体库浏览与编辑
 
-`GET /api/scrape/library` 返回条目与已保存的完整元数据（`scrape_metadata`），前端「媒体库浏览」以海报卡片展示。接口支持 `limit/offset` 分页；前端固定每页 60 条，避免万级媒体量一次性渲染。
+`GET /api/scrape/library` 返回条目与已保存的完整元数据（`scrape_metadata`），前端「媒体库浏览」以海报卡片展示。接口支持：
 
-- 列表查询按 `updated_at DESC`，新增索引 `idx_scrape_items_updated_at`
+- `limit/offset` 分页
+- `sort=updated|created`：最近更新 / 最近新增
+- `since=<unix ms>`：只看该时间之后有变化的条目
+- `status`、`q` 过滤
+
+前端固定每页 60 条，并提供「最近更新 / 最近新增」「全部时间 / 24 小时 / 7 天 / 30 天」筛选；卡片右下角显示最近更新时间。
+
+- 列表默认按 `updated_at DESC`，新增索引 `idx_scrape_items_updated_at`；按创建时间排序使用 `idx_scrape_items_created_at`
 - 元数据使用 `ListMetadata` 批量读取，避免 N+1 查询
 - 前端卡片图片使用 lazy loading，只渲染当前页
 - 页面底部提供首页/上一页/下一页/末页，并显示总数与页码
