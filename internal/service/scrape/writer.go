@@ -38,7 +38,7 @@ type Writer struct {
 // NewWriter 创建写出器。
 func NewWriter() *Writer {
 	return &Writer{
-		httpClient: &http.Client{Timeout: 30 * time.Second},
+		httpClient: NewHTTPClient(30 * time.Second),
 	}
 }
 

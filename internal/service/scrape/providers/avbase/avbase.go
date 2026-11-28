@@ -66,7 +66,7 @@ func New(cfg model.ScrapeProviderConfig) *Provider {
 	if cfg.Options != nil {
 		cookie = strings.TrimSpace(cfg.Options["cookie"])
 	}
-	return &Provider{baseURL: base, cookie: cookie, client: &http.Client{Timeout: 25 * time.Second}}
+	return &Provider{baseURL: base, cookie: cookie, client: scrape.NewHTTPClient(25 * time.Second)}
 }
 
 // Descriptor 实现 Provider。

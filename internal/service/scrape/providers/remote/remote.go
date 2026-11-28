@@ -58,7 +58,7 @@ func New(cfg model.ScrapeProviderConfig) *Provider {
 	return &Provider{
 		baseURL: strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/"),
 		token:   strings.TrimSpace(cfg.Token),
-		client:  &http.Client{Timeout: 60 * time.Second},
+		client:  scrape.NewHTTPClient(60 * time.Second),
 	}
 }
 

@@ -72,14 +72,13 @@ func New(cfg model.ScrapeProviderConfig) *Provider {
 		cookie = strings.TrimSpace(cfg.Options["cookie"])
 	}
 	jar, _ := cookiejar.New(nil)
+	client := scrape.NewHTTPClient(25 * time.Second)
+	client.Jar = jar
 	return &Provider{
 		baseURL: base,
 		lang:    lang,
 		cookie:  cookie,
-		client: &http.Client{
-			Timeout: 25 * time.Second,
-			Jar:     jar,
-		},
+		client:  client,
 	}
 }
 

@@ -80,7 +80,7 @@ func New(cfg model.ScrapeProviderConfig) *Provider {
 	return &Provider{
 		baseURL: base,
 		cookie:  cookie,
-		client:  &http.Client{Timeout: 25 * time.Second},
+		client:  scrape.NewHTTPClient(25 * time.Second),
 	}
 }
 
