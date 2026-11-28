@@ -8,7 +8,7 @@
 - FastStrm 只管理 STRM 文件，不下载视频；刮削**在本地媒体库**的 `.strm` 旁写出 `.nfo` 与图片。
 - 默认 `fill_missing`：已有 NFO/图片不覆盖；`overwrite` 才覆盖（NFO 先备份）；`preview_only` 只返回计划路径。
 - 需要 Emby 媒体库开启「NFO 元数据读取」；若 Emby 同时开启「写 NFO」，两边会互相覆盖，建议关闭 Emby 的 NFO 写入。
-- 内置来源：TMDB（电影/剧集）、FC2/FC2PPVDB/JavBus/JavDB（番号类成人内容）、外部刮削服务（sidecar）。
+- 内置来源：TMDB（电影/剧集）、FC2/FC2PPVDB/JavBus/JavDB/AVSOX/Jav321/ThePornDB（番号类成人内容）、外部刮削服务（sidecar）。
 
 ## 2. 设置项
 
@@ -25,7 +25,7 @@
 | `concurrency` | `2` | 批量任务的并发条目数（1-8） |
 | `refreshEmby` | `true` | 写完后调用 Emby 按目录刷新 |
 | `schedule` | 关闭 | 自动刮削：`enabled/mode(interval/daily/weekly)/intervalMinutes/time/weekdays/lastRunAt` |
-| `providers` | 内置 tmdb/fc2/fc2ppvdb/javbus/javdb/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl/options` |
+| `providers` | 内置 tmdb/fc2/fc2ppvdb/javbus/javdb/avsox/jav321/theporndb/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl/options` |
 
 HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持原密钥」，传空字符串表示清空。
 
@@ -119,6 +119,18 @@ FC2 是成人站点，且页面结构可能变动/被网络阻断；失败时该
 ### JavDB
 
 按番号搜索 `javdb.com/search?q={番号}`，解析标题、片商、发行、日期、时长、系列、导演、演员、类别、封面与评分。JavDB 可能要求登录或 Cloudflare 验证，需在 `options.cookie` 填站点 Cookie；否则该来源返回需要登录的错误。
+
+### AVSOX
+
+通过 AVSOX 的 JSON API（先取 csrf-token，再 POST `/javu/data/api/search` 与 `/getMovie`）按番号检索；解析标题、演员、片商、发行、系列、导演、标签、封面/剧照/简介。支持 `language=cn/tw/ja/en`，默认 `cn`。
+
+### Jav321
+
+POST `/search` 表单（字段 `sn`）按番号检索，命中后重定向到 `/video/{id}`；解析标题、品番、メーカー、シリーズ、出演者、ジャンル、配信開始日、収録時間、封面与剧照。站点可能需要 Cookie/代理。
+
+### ThePornDB
+
+通过 Stash-box GraphQL 检索 `searchScene`/`findScene`，适合欧美场景；需要 API Token（`token`），Base URL 默认 `https://theporndb.net/graphql`。时长按秒返回，写入 NFO 时换算为分钟。
 
 ## 6. 外部刮削服务（sidecar）
 
