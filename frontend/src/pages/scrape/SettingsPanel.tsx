@@ -20,6 +20,7 @@ import {
   NFO_NAMING_LABELS,
   WRITE_POLICY_LABELS,
   type ScrapeProviderConfig,
+  type ScrapeSchedule,
   type ScrapeSettings,
   type ScrapeSource,
 } from "./types";
@@ -52,6 +53,27 @@ export function ScrapeSettingsPanel({ initial, sources, onSaved }: Props) {
   }, [initial]);
 
   const update = (patch: Partial<ScrapeSettings>) => setSettings((prev) => ({ ...prev, ...patch }));
+
+  const schedule: ScrapeSchedule =
+    settings.schedule || {
+      enabled: false,
+      mode: "daily",
+      intervalMinutes: 1440,
+      time: "03:00",
+      weekdays: [1, 2, 3, 4, 5],
+    };
+
+  const updateSchedule = (patch: Partial<ScrapeSchedule>) =>
+    setSettings((prev) => ({
+      ...prev,
+      schedule: { ...schedule, ...patch },
+    }));
+
+  const toggleWeekday = (day: number) => {
+    const current = schedule.weekdays || [];
+    const next = current.includes(day) ? current.filter((d) => d !== day) : [...current, day].sort();
+    updateSchedule({ weekdays: next });
+  };
 
   const updateProvider = (id: string, patch: Partial<ScrapeProviderConfig>) => {
     setSettings((prev) => {
@@ -191,6 +213,90 @@ export function ScrapeSettingsPanel({ initial, sources, onSaved }: Props) {
               />
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>自动刮削</CardTitle>
+          <CardDescription>
+            按计划自动创建 auto 批量任务；只处理 pending/matched，单次最多 200 条。
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="schedule-enabled"
+              checked={schedule.enabled}
+              onCheckedChange={(v) => updateSchedule({ enabled: v === true })}
+            />
+            <Label htmlFor="schedule-enabled">启用自动刮削</Label>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label>周期</Label>
+              <Select
+                value={schedule.mode}
+                onValueChange={(v) => updateSchedule({ mode: v as ScrapeSchedule["mode"] })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="interval">按间隔</SelectItem>
+                  <SelectItem value="daily">每天</SelectItem>
+                  <SelectItem value="weekly">每周</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {schedule.mode === "interval" ? (
+              <div className="space-y-2">
+                <Label htmlFor="schedule-interval">间隔（分钟，最小 5）</Label>
+                <Input
+                  id="schedule-interval"
+                  type="number"
+                  min={5}
+                  value={schedule.intervalMinutes}
+                  onChange={(e) => updateSchedule({ intervalMinutes: Number(e.target.value) || 5 })}
+                />
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label htmlFor="schedule-time">执行时间</Label>
+                <Input
+                  id="schedule-time"
+                  type="time"
+                  value={schedule.time || "03:00"}
+                  onChange={(e) => updateSchedule({ time: e.target.value })}
+                />
+              </div>
+            )}
+          </div>
+
+          {schedule.mode === "weekly" ? (
+            <div className="space-y-2">
+              <Label>星期</Label>
+              <div className="flex flex-wrap gap-3">
+                {["周日", "周一", "周二", "周三", "周四", "周五", "周六"].map((label, day) => (
+                  <label key={label} className="flex items-center gap-1.5 text-sm">
+                    <Checkbox
+                      checked={(schedule.weekdays || []).includes(day)}
+                      onCheckedChange={() => toggleWeekday(day)}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {schedule.lastRunAt ? (
+            <div className="text-xs text-muted-foreground">
+              上次执行：{new Date(schedule.lastRunAt).toLocaleString()}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

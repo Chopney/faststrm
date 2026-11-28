@@ -97,7 +97,17 @@ export interface ScrapeSettings {
   autoApplyThreshold: number;
   concurrency: number;
   refreshEmby: boolean;
+  schedule: ScrapeSchedule;
   providers: Record<string, ScrapeProviderConfig>;
+}
+
+export interface ScrapeSchedule {
+  enabled: boolean;
+  mode: "interval" | "daily" | "weekly";
+  intervalMinutes: number;
+  time: string;
+  weekdays: number[];
+  lastRunAt?: number;
 }
 
 export interface ScrapeSource {
