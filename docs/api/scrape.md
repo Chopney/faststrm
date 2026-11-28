@@ -24,6 +24,7 @@
 | `imageTypes` | `["poster","fanart"]` | 可加 `thumb` |
 | `concurrency` | `2` | 批量任务的并发条目数（1-8） |
 | `refreshEmby` | `true` | 写完后调用 Emby 按目录刷新 |
+| `schedule` | 关闭 | 自动刮削：`enabled/mode(interval/daily/weekly)/intervalMinutes/time/weekdays/lastRunAt` |
 | `providers` | 内置 tmdb/fc2/fc2ppvdb/javbus/javdb/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl/options` |
 
 HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持原密钥」，传空字符串表示清空。
@@ -60,6 +61,16 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 - `complete`: `status=completed|failed|cancelled`
 
 前端在 `/scrape` 页面显示进度卡片，并支持取消；SSE 断线时轮询 `/api/scrape/job` 兜底。
+
+## 3.2 自动调度
+
+`scrape.schedule` 支持三种模式：
+
+- `interval`：每 N 分钟（最小 5）创建一次 auto 批量任务。
+- `daily`：每天 `HH:MM` 执行。
+- `weekly`：指定星期（0=周日）的 `HH:MM` 执行。
+
+调度器每分钟检查一次；有新任务运行时跳过；到期后创建 `mode=auto`、最多 200 条的批量任务，并把 `lastRunAt` 写回配置。即使没有待处理条目也会记录本次执行，避免每分钟重复触发。调度使用服务器本地时区。
 
 ## 4. NFO / 图片命名
 
@@ -117,8 +128,8 @@ POST {base}/v1/fetch   {"candidate": Candidate} -> Metadata
 
 ## 8. 已知限制
 
-- 批量任务已接，但**定时调度**未接；需要手动点击「批量刮削」。
-- 多来源候选已保存 raw，但字段级优先级/排除矩阵未做 UI；当前按候选分数选最高，人工可换。
-- TMDB 不覆盖成人内容；FC2/JAV 类需通过 remote sidecar 或后续内置 Provider。
+- 批量任务与自动调度已接；字段级多源优先级/排除矩阵仍未做 UI。
+- 多来源候选已保存 raw；当前按候选分数选最高，人工可换。
+- TMDB 不覆盖成人内容；FC2 官方页可能需要登录 Cookie，FC2PPVDB 视网络可达性。
 - 单集只写 `<episodedetails>`，不自动生成剧集季海报/`season.nfo`。
 - 图片不做裁剪/超分/水印；仅下载原图候选。
