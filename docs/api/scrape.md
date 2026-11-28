@@ -42,7 +42,8 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 | GET | `/api/scrape/items?status=&q=&limit=&offset=` | 队列 |
 | GET | `/api/scrape/item?id=` | 条目 + 各来源原始结果 |
 | POST | `/api/scrape/search` | body `{id}`，多来源搜索并保存候选 |
-| POST | `/api/scrape/apply` | body `{id,provider,candidateId,overwrite,writeImages}` |
+| POST | `/api/scrape/compare` | body `{id}`，拉取各来源最佳候选详情并生成字段对比 |
+| POST | `/api/scrape/apply` | body `{id,provider,candidateId,overwrite,writeImages,fieldSources}` |
 | POST | `/api/scrape/skip` | body `{id}` |
 | GET | `/api/scrape/stats` | 队列统计 |
 | POST | `/api/scrape/jobs` | 创建批量任务；body `{mode,status,limit,overwrite,writeImages}` |
@@ -71,6 +72,18 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 - `weekly`：指定星期（0=周日）的 `HH:MM` 执行。
 
 调度器每分钟检查一次；有新任务运行时跳过；到期后创建 `mode=auto`、最多 200 条的批量任务，并把 `lastRunAt` 写回配置。即使没有待处理条目也会记录本次执行，避免每分钟重复触发。调度使用服务器本地时区。
+
+## 3.3 多源字段对比
+
+`POST /api/scrape/compare` 会为每个已启用来源的最佳候选拉取详情并保存到 `scrape_raw.metadata`，返回：
+
+- `order`：按来源优先级排序的 provider 列表；
+- `sources`：各来源完整 Metadata；
+- `fields`：每个字段的 `selected` 来源与各来源显示值；
+- `merged`：按优先级合并后的结果；
+- `errors`：拉取失败的来源。
+
+`apply` 可带 `fieldSources`，例如 `{"title":"javdb","poster":"javbus"}`，FastStrm 会以合并结果为底覆盖指定字段后再写 NFO/图片。前端在详情弹窗中可逐字段选择来源。
 
 ## 4. NFO / 图片命名
 
@@ -128,8 +141,7 @@ POST {base}/v1/fetch   {"candidate": Candidate} -> Metadata
 
 ## 8. 已知限制
 
-- 批量任务与自动调度已接；字段级多源优先级/排除矩阵仍未做 UI。
-- 多来源候选已保存 raw；当前按候选分数选最高，人工可换。
+- 批量任务、自动调度、多源字段对比已接；字段对比目前以“每个来源最佳候选”为粒度，不支持同一来源的多个候选同时参与。
 - TMDB 不覆盖成人内容；FC2 官方页可能需要登录 Cookie，FC2PPVDB 视网络可达性。
 - 单集只写 `<episodedetails>`，不自动生成剧集季海报/`season.nfo`。
 - 图片不做裁剪/超分/水印；仅下载原图候选。
