@@ -1,7 +1,7 @@
-# 媒体刮削（P0）
+# 媒体刮削（P0 + 批量 P1）
 
-> 状态：P0 竖切。已实现「扫描本地 STRM → 来源搜索 → 人工确认 → 写 NFO/图片 → 刷 Emby」。
-> 批量 job、调度、SSE 进度、字段级多源优先级、TV 单集详情属于 P1。
+> 状态：P0 竖切 + 批量任务/SSE 进度。已实现「扫描本地 STRM → 来源搜索 → 人工确认或批量自动应用 → 写 NFO/图片 → 刷 Emby」。
+> 字段级多源优先级、定时调度、TV 单集/季完整 NFO 属于后续。
 
 ## 1. 功能边界
 
@@ -22,7 +22,7 @@
 | `nfoNaming` | `auto` | `auto` / `folder` / `per_file` |
 | `downloadImages` | `true` | 是否下载海报/背景图 |
 | `imageTypes` | `["poster","fanart"]` | 可加 `thumb` |
-| `concurrency` | `2` | P1 批量并发；P0 搜索顺序执行 |
+| `concurrency` | `2` | 批量任务的并发条目数（1-8） |
 | `refreshEmby` | `true` | 写完后调用 Emby 按目录刷新 |
 | `providers` | 内置 tmdb/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl` |
 
@@ -44,6 +44,22 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 | POST | `/api/scrape/apply` | body `{id,provider,candidateId,overwrite,writeImages}` |
 | POST | `/api/scrape/skip` | body `{id}` |
 | GET | `/api/scrape/stats` | 队列统计 |
+| POST | `/api/scrape/jobs` | 创建批量任务；body `{mode,status,limit,overwrite,writeImages}` |
+| GET | `/api/scrape/jobs?limit=` | 最近批量任务 |
+| GET | `/api/scrape/job?id=` | 单个批量任务 |
+| POST | `/api/scrape/job/cancel` | body `{id}`，取消运行中的任务 |
+
+## 3.1 批量任务
+
+`mode=search` 只搜索并保存候选；`mode=auto` 在搜索后按 `autoApplyThreshold` 自动应用最高分候选。默认处理 `pending/matched`，可用 `status` 限定；`limit` 最大 2000。
+
+任务通过现有 SSE 通道推送进度，事件中的 `taskId` 即 job ID：
+
+- `progress`: `overallPercent`、`stageDetail`（已处理/成功/失败/跳过）
+- `log`: 单条失败/告警
+- `complete`: `status=completed|failed|cancelled`
+
+前端在 `/scrape` 页面显示进度卡片，并支持取消；SSE 断线时轮询 `/api/scrape/job` 兜底。
 
 ## 4. NFO / 图片命名
 
@@ -75,10 +91,10 @@ POST {base}/v1/fetch   {"candidate": Candidate} -> Metadata
 
 `refreshEmby=true` 且 NFO 写入后，复用现有 `MediaServerRefresh.RefreshByPath`（按目录防抖、有界并发）。不会为每个文件立即打一次 Emby。
 
-## 7. P0 已知限制
+## 7. 已知限制
 
-- 批量任务/定时调度/SSE 进度未接；单条搜索/写入为同步请求。
-- 多来源候选已保存 raw，但字段级优先级/排除矩阵未做 UI；当前自动选最高分候选，人工可换。
+- 批量任务已接，但**定时调度**未接；需要手动点击「批量刮削」。
+- 多来源候选已保存 raw，但字段级优先级/排除矩阵未做 UI；当前按候选分数选最高，人工可换。
 - TMDB 不覆盖成人内容；FC2/JAV 类需通过 remote sidecar 或后续内置 Provider。
 - 单集只写 `<episodedetails>`，不自动生成剧集季海报/`season.nfo`。
 - 图片不做裁剪/超分/水印；仅下载原图候选。
