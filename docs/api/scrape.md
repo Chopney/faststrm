@@ -8,7 +8,7 @@
 - FastStrm 只管理 STRM 文件，不下载视频；刮削**在本地媒体库**的 `.strm` 旁写出 `.nfo` 与图片。
 - 默认 `fill_missing`：已有 NFO/图片不覆盖；`overwrite` 才覆盖（NFO 先备份）；`preview_only` 只返回计划路径。
 - 需要 Emby 媒体库开启「NFO 元数据读取」；若 Emby 同时开启「写 NFO」，两边会互相覆盖，建议关闭 Emby 的 NFO 写入。
-- P0 内置来源：TMDB（电影/剧集）。复杂/成人站点通过「外部刮削服务」sidecar 接入。
+- 内置来源：TMDB（电影/剧集）、FC2（番号类成人内容）、外部刮削服务（sidecar）。
 
 ## 2. 设置项
 
@@ -24,7 +24,7 @@
 | `imageTypes` | `["poster","fanart"]` | 可加 `thumb` |
 | `concurrency` | `2` | 批量任务的并发条目数（1-8） |
 | `refreshEmby` | `true` | 写完后调用 Emby 按目录刷新 |
-| `providers` | 内置 tmdb/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl` |
+| `providers` | 内置 tmdb/fc2/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl/options` |
 
 HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持原密钥」，传空字符串表示清空。
 
@@ -72,7 +72,19 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 
 多影片目录必须用文件级命名，避免共享 `poster.jpg` 在清理某个 STRM 时被误删。
 
-## 5. 外部刮削服务（sidecar）
+## 5. 内置来源
+
+### TMDB
+
+电影/剧集搜索、详情、演员/导演/类型/外部 ID、海报/背景图。需要 API Key（v3）或 Read Access Token（v4）。
+
+### FC2
+
+对 `FC2-xxxxxxx` 番号直接访问 `adult.contents.fc2.com/article/{id}/`，解析标题、封面、样图、販売日、studio、标签与简介；不需要 API Key。若站点要求成人确认，可在来源设置的 `options.cookie` 填 Cookie（如 `age_check_done=1`）。
+
+FC2 是成人站点，且页面结构可能变动/被网络阻断；失败时该条目标记为 failed，可换 sidecar 或稍后重试。
+
+## 6. 外部刮削服务（sidecar）
 
 `remote` 来源通过 HTTP JSON 契约接入，可用 Python/Node 等实现：
 
@@ -87,11 +99,11 @@ POST {base}/v1/fetch   {"candidate": Candidate} -> Metadata
 - FastStrm 负责限速、缓存/raw 保存、字段聚合与写盘；sidecar 只负责取数。
 - 不推荐 Go `plugin`（跨平台/版本耦合）；sidecar 是推荐的外部扩展方式。
 
-## 6. Emby 刷新
+## 7. Emby 刷新
 
 `refreshEmby=true` 且 NFO 写入后，复用现有 `MediaServerRefresh.RefreshByPath`（按目录防抖、有界并发）。不会为每个文件立即打一次 Emby。
 
-## 7. 已知限制
+## 8. 已知限制
 
 - 批量任务已接，但**定时调度**未接；需要手动点击「批量刮削」。
 - 多来源候选已保存 raw，但字段级优先级/排除矩阵未做 UI；当前按候选分数选最高，人工可换。
