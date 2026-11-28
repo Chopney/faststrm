@@ -22,11 +22,20 @@ import {
 import { LibraryEditDialog } from "./EditDialog";
 import type { LibraryItem, LibraryResponse } from "./types";
 
+function formatUpdated(ms?: number): string {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function LibraryPage() {
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | ScrapeStatus>("all");
+  const [sortBy, setSortBy] = useState<"updated" | "created">("updated");
+  const [sinceRange, setSinceRange] = useState<"all" | "1d" | "7d" | "30d">("all");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<LibraryItem | null>(null);
@@ -38,10 +47,20 @@ export default function LibraryPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const sinceMs =
+        sinceRange === "1d"
+          ? Date.now() - 24 * 60 * 60 * 1000
+          : sinceRange === "7d"
+            ? Date.now() - 7 * 24 * 60 * 60 * 1000
+            : sinceRange === "30d"
+              ? Date.now() - 30 * 24 * 60 * 60 * 1000
+              : undefined;
       const res = await axiosInstance.get<LibraryResponse>("/api/scrape/library", {
         params: {
           q: query.trim() || undefined,
           status: status === "all" ? undefined : status,
+          sort: sortBy,
+          since: sinceMs,
           limit: PAGE_SIZE,
           offset: (page - 1) * PAGE_SIZE,
         },
@@ -60,11 +79,11 @@ export default function LibraryPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, status, page]);
+  }, [query, status, sortBy, sinceRange, page]);
 
   useEffect(() => {
     setPage(1);
-  }, [query, status]);
+  }, [query, status, sortBy, sinceRange]);
 
   useEffect(() => {
     void load();
@@ -111,6 +130,26 @@ export default function LibraryPage() {
                 {label}
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+        <Select value={sortBy} onValueChange={(v) => setSortBy(v as "updated" | "created")}>
+          <SelectTrigger className="w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="updated">最近更新</SelectItem>
+            <SelectItem value="created">最近新增</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={sinceRange} onValueChange={(v) => setSinceRange(v as "all" | "1d" | "7d" | "30d")}>
+          <SelectTrigger className="w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部时间</SelectItem>
+            <SelectItem value="1d">24 小时</SelectItem>
+            <SelectItem value="7d">7 天</SelectItem>
+            <SelectItem value="30d">30 天</SelectItem>
           </SelectContent>
         </Select>
         <span className="text-sm text-muted-foreground">共 {total} 条</span>
@@ -170,8 +209,9 @@ export default function LibraryPage() {
                   <div className="text-xs text-muted-foreground">
                     {[code, year, item.mediaType].filter(Boolean).join(" · ") || "-"}
                   </div>
-                  <div className="mt-auto truncate text-xs text-muted-foreground">
-                    {item.matchProvider || "-"}
+                  <div className="mt-auto flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="truncate">{item.matchProvider || "-"}</span>
+                    <span className="shrink-0">{formatUpdated(item.updatedAt)}</span>
                   </div>
                 </CardContent>
               </Card>
