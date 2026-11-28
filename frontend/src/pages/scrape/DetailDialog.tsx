@@ -195,7 +195,7 @@ export function ScrapeDetailDialog({ open, onOpenChange, item, onChanged }: Prop
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl max-h-[88vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-none sm:max-w-5xl max-h-[88vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="h-4 w-4" />

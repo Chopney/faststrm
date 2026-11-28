@@ -176,7 +176,7 @@ export function LibraryEditDialog({ open, onOpenChange, item, onChanged }: Props
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-2rem)] max-w-none sm:max-w-[1000px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>编辑媒体元数据</DialogTitle>
           <DialogDescription className="break-all">{item?.item.strmPath}</DialogDescription>
