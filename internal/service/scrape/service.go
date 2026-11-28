@@ -52,10 +52,11 @@ type SourceInfo struct {
 
 // ScanResult 扫描结果。
 type ScanResult struct {
-	Found   int `json:"found"`
-	Added   int `json:"added"`
-	Updated int `json:"updated"`
-	Skipped int `json:"skipped"`
+	Found    int `json:"found"`
+	Added    int `json:"added"`
+	Updated  int `json:"updated"`
+	Skipped  int `json:"skipped"`
+	Imported int `json:"imported"`
 }
 
 // SearchResult 搜索响应。
@@ -168,8 +169,23 @@ func (s *Service) Scan(ctx context.Context) (ScanResult, error) {
 			return res, gerr
 		}
 		mediaType := mediaTypeFromContent(f.Query.ContentType)
+		imported := readExistingNFO(f.Path, mediaType)
 		if existing != nil {
 			if existing.Status == model.ScrapeStatusApplied {
+				// 已标记刮削但早期版本没有保存元数据时，补导入一次，便于媒体库展示。
+				if imported != nil {
+					payload, _, _ := s.opts.Repo.GetMetadata(ctx, existing.ID)
+					if len(payload) == 0 {
+						applyImportedNFO(existing, imported)
+						if err := s.saveMetadata(ctx, existing.ID, imported.Metadata); err != nil {
+							return res, err
+						}
+						if err := s.opts.Repo.Update(ctx, existing); err != nil {
+							return res, err
+						}
+						res.Imported++
+					}
+				}
 				res.Skipped++
 				continue
 			}
@@ -180,6 +196,18 @@ func (s *Service) Scan(ctx context.Context) (ScanResult, error) {
 			existing.Season = f.Query.Season
 			existing.Episode = f.Query.Episode
 			existing.Code = f.Query.Code
+			if imported != nil {
+				applyImportedNFO(existing, imported)
+				if err := s.saveMetadata(ctx, existing.ID, imported.Metadata); err != nil {
+					return res, err
+				}
+				if err := s.opts.Repo.Update(ctx, existing); err != nil {
+					return res, err
+				}
+				res.Imported++
+				res.Updated++
+				continue
+			}
 			if existing.Status == model.ScrapeStatusFailed {
 				existing.Status = model.ScrapeStatusPending
 				existing.Error = ""
@@ -202,8 +230,17 @@ func (s *Service) Scan(ctx context.Context) (ScanResult, error) {
 			Code:      f.Query.Code,
 			Status:    model.ScrapeStatusPending,
 		}
+		if imported != nil {
+			applyImportedNFO(item, imported)
+		}
 		if err := s.opts.Repo.Create(ctx, item); err != nil {
 			return res, err
+		}
+		if imported != nil {
+			if err := s.saveMetadata(ctx, item.ID, imported.Metadata); err != nil {
+				return res, err
+			}
+			res.Imported++
 		}
 		res.Added++
 	}

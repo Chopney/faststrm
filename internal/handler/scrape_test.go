@@ -215,6 +215,51 @@ func TestScrapeCompareEndpoint(t *testing.T) {
 	}
 }
 
+func TestScrapeScanImportsExistingNFO(t *testing.T) {
+	deps, mediaDir := newScrapeTestDeps(t)
+	const nfo = `<?xml version="1.0" encoding="UTF-8"?>
+<movie>
+  <title>Imported Movie</title>
+  <year>2024</year>
+  <premiered>2024-01-02</premiered>
+  <runtime>120</runtime>
+  <num>TEST-1</num>
+  <actor><name>Actor A</name></actor>
+  <tag>Tag A</tag>
+</movie>`
+	if err := os.WriteFile(filepath.Join(mediaDir, "Test.Movie.2024.nfo"), []byte(nfo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var scanRes scrape.ScanResult
+	if code := doJSON(t, HandleScrapeScanPOST(deps), http.MethodPost, "/api/scrape/scan", nil, &scanRes); code != http.StatusOK {
+		t.Fatalf("scan code = %d", code)
+	}
+	if scanRes.Added != 1 || scanRes.Imported != 1 {
+		t.Fatalf("scan = %+v", scanRes)
+	}
+
+	var list struct {
+		Items []model.ScrapeItem `json:"items"`
+	}
+	if code := doJSON(t, HandleScrapeItemsGET(deps), http.MethodGet, "/api/scrape/items", nil, &list); code != http.StatusOK || len(list.Items) != 1 {
+		t.Fatalf("items code=%d items=%+v", code, list.Items)
+	}
+	if list.Items[0].Status != model.ScrapeStatusApplied || list.Items[0].Title != "Imported Movie" {
+		t.Fatalf("item = %+v", list.Items[0])
+	}
+
+	var lib struct {
+		Items []scrape.LibraryItem `json:"items"`
+	}
+	if code := doJSON(t, HandleScrapeLibraryGET(deps), http.MethodGet, "/api/scrape/library", nil, &lib); code != http.StatusOK || len(lib.Items) != 1 {
+		t.Fatalf("library code=%d items=%+v", code, lib.Items)
+	}
+	if lib.Items[0].Metadata == nil || lib.Items[0].Metadata.Title != "Imported Movie" {
+		t.Fatalf("metadata = %+v", lib.Items[0].Metadata)
+	}
+}
+
 func TestScrapeLibraryAndMetadataEdit(t *testing.T) {
 	deps, _ := newScrapeTestDeps(t)
 	if code := doJSON(t, HandleScrapeScanPOST(deps), http.MethodPost, "/api/scrape/scan", nil, nil); code != http.StatusOK {
