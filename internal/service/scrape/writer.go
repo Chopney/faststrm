@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -234,6 +235,9 @@ func (w *Writer) downloadImage(ctx context.Context, url, dest string) (string, e
 		return "", err
 	}
 	req.Header.Set("User-Agent", "FastStrm/1.0 (+scrape)")
+	if u, uerr := neturl.Parse(url); uerr == nil && u.Host != "" {
+		req.Header.Set("Referer", u.Scheme+"://"+u.Host+"/")
+	}
 	resp, err := w.httpClient.Do(req)
 	if err != nil {
 		return "", err

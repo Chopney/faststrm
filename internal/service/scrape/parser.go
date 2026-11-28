@@ -75,7 +75,7 @@ func ParseFilename(strmPath string) Query {
 	}
 
 	title := cleanTitle(cleaned, code)
-	if title == "" {
+	if title == "" && !adult {
 		title = cleanTitle(parentTitle(strmPath), code)
 	}
 	if title == "" {

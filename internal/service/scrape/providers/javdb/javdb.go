@@ -22,7 +22,8 @@ import (
 const defaultBaseURL = "https://javdb.com"
 
 var (
-	boxRe      = regexp.MustCompile(`(?is)<a[^>]*class="[^"]*box[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)</a>`)
+	boxRe      = regexp.MustCompile(`(?is)<a\b([^>]*\bclass="[^"]*\bbox\b[^"]*"[^>]*)>(.*?)</a>`)
+	boxHrefRe  = regexp.MustCompile(`(?is)href="([^"]+)"`)
 	boxTitleRe = regexp.MustCompile(`(?is)<div[^>]*class="[^"]*video-title[^"]*"[^>]*>.*?<strong[^>]*>([^<]+)</strong>`)
 	codeRe     = regexp.MustCompile(`(?is)data-clipboard-text="([^"]+)"`)
 	titleRe    = regexp.MustCompile(`(?is)<h2[^>]*class="[^"]*title[^"]*"[^>]*>.*?<strong[^>]*class="[^"]*current-title[^"]*"[^>]*>(.*?)</strong>`)
@@ -95,12 +96,18 @@ func (p *Provider) Search(ctx context.Context, q scrape.Query) ([]scrape.Candida
 	if body == "" {
 		return nil, nil
 	}
-	if strings.Contains(body, `class="auth-view"`) || strings.Contains(body, "auth-view") {
-		return nil, fmt.Errorf("javdb 需要登录 Cookie")
-	}
 	blocks := boxRe.FindAllStringSubmatch(body, -1)
 	for _, b := range blocks {
-		href := absoluteURL(p.baseURL, clean(b[1]))
+		if len(b) < 3 {
+			continue
+		}
+		href := ""
+		if h := boxHrefRe.FindStringSubmatch(b[1]); h != nil {
+			href = absoluteURL(p.baseURL, clean(h[1]))
+		}
+		if href == "" {
+			continue
+		}
 		title := ""
 		if m := boxTitleRe.FindStringSubmatch(b[2]); m != nil {
 			title = clean(m[1])
@@ -132,9 +139,6 @@ func (p *Provider) Fetch(ctx context.Context, c scrape.Candidate) (*scrape.Metad
 	}
 	if body == "" {
 		return nil, fmt.Errorf("javdb 详情页不存在: %s", target)
-	}
-	if strings.Contains(body, "auth-view") {
-		return nil, fmt.Errorf("javdb 需要登录 Cookie")
 	}
 	title := first(titleRe, body)
 	if title == "" {
@@ -246,7 +250,7 @@ func allLabel(body string, labels ...string) []string {
 }
 
 func labelBlock(body string, labels ...string) string {
-	pattern := "(?is)(" + strings.Join(labels, "|") + `)\s*[:：]?\s*</strong>\s*<span[^>]*>(.*?)</span>`
+	pattern := "(?is)(" + strings.Join(labels, "|") + `)\s*[:：]?\s*</strong>(?:\s|&nbsp;)*<span[^>]*>(.*?)</span>`
 	re, err := regexp.Compile(pattern)
 	if err != nil {
 		return ""

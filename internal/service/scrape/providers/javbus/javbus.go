@@ -73,7 +73,7 @@ func New(cfg model.ScrapeProviderConfig) *Provider {
 	if base == "" {
 		base = defaultBaseURL
 	}
-	cookie := "dv=1"
+	cookie := "existmag=mag; dv=1"
 	if cfg.Options != nil && strings.TrimSpace(cfg.Options["cookie"]) != "" {
 		cookie = strings.TrimSpace(cfg.Options["cookie"])
 	}

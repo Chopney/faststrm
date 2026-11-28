@@ -46,6 +46,13 @@ func TestParseFilename(t *testing.T) {
 			wantType:  ContentAdult,
 		},
 		{
+			name:      "code-only file in parent folder",
+			path:      "/media/Some Folder/BXA-004.strm",
+			wantTitle: "BXA-004",
+			wantCode:  "BXA-004",
+			wantType:  ContentAdult,
+		},
+		{
 			name:      "chinese title",
 			path:      "/media/电影/流浪地球.2019.strm",
 			wantTitle: "流浪地球",
