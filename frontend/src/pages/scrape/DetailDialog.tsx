@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import axiosInstance from "@/lib/axios";
 import { toast } from "sonner";
-import { Loader2, Search, Sparkles, SkipForward } from "lucide-react";
+import { Loader2, Search, Sparkles, SkipForward, GitCompare } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -15,10 +15,19 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  COMPARE_FIELDS,
   MEDIA_TYPE_LABELS,
   SCRAPE_STATUS_LABELS,
   SCRAPE_STATUS_STYLES,
   type ScrapeCandidate,
+  type ScrapeCompareResult,
   type ScrapeDetail,
   type ScrapeItem,
   type ScrapeSearchResult,
@@ -56,6 +65,9 @@ export function ScrapeDetailDialog({ open, onOpenChange, item, onChanged }: Prop
   const [overwrite, setOverwrite] = useState(false);
   const [writeImages, setWriteImages] = useState(true);
   const [error, setError] = useState("");
+  const [compare, setCompare] = useState<ScrapeCompareResult | null>(null);
+  const [fieldSelections, setFieldSelections] = useState<Record<string, string>>({});
+  const [comparing, setComparing] = useState(false);
 
   useEffect(() => {
     if (!open || !item) return;
@@ -64,6 +76,8 @@ export function ScrapeDetailDialog({ open, onOpenChange, item, onChanged }: Prop
     setError("");
     setCandidates([]);
     setSelected(null);
+    setCompare(null);
+    setFieldSelections({});
     axiosInstance
       .get<ScrapeDetail>("/api/scrape/item", { params: { id: item.id } })
       .then((res) => {
@@ -100,6 +114,8 @@ export function ScrapeDetailDialog({ open, onOpenChange, item, onChanged }: Prop
       const res = await axiosInstance.post<ScrapeSearchResult>("/api/scrape/search", { id: current.id });
       setCandidates(res.data.candidates || []);
       setSelected(res.data.candidates?.[0] || null);
+      setCompare(null);
+      setFieldSelections({});
       if (res.data.item) {
         setDetail((prev) => (prev ? { ...prev, item: res.data.item } : prev));
       }
@@ -114,6 +130,30 @@ export function ScrapeDetailDialog({ open, onOpenChange, item, onChanged }: Prop
     }
   };
 
+  const handleCompare = async () => {
+    if (!current) return;
+    setComparing(true);
+    setError("");
+    try {
+      const res = await axiosInstance.post<ScrapeCompareResult>("/api/scrape/compare", {
+        id: current.id,
+      });
+      setCompare(res.data);
+      const initial: Record<string, string> = {};
+      Object.entries(res.data.fields || {}).forEach(([field, info]) => {
+        initial[field] = info.selected;
+      });
+      setFieldSelections(initial);
+      if (res.data.errors?.length) {
+        toast.info(`部分来源失败：${res.data.errors.length} 个`);
+      }
+    } catch (e: any) {
+      setError(e?.response?.data?.error || "多源对比失败");
+    } finally {
+      setComparing(false);
+    }
+  };
+
   const handleApply = async () => {
     if (!current || !selected) return;
     setApplying(true);
@@ -125,6 +165,7 @@ export function ScrapeDetailDialog({ open, onOpenChange, item, onChanged }: Prop
         candidateId: selected.id,
         overwrite,
         writeImages,
+        fieldSources: compare ? fieldSelections : undefined,
       });
       if (res.data.item?.status === "matched") {
         toast.info("仅预览：未写入文件");
@@ -209,6 +250,19 @@ export function ScrapeDetailDialog({ open, onOpenChange, item, onChanged }: Prop
                   {searching ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Search className="mr-1 h-3.5 w-3.5" />}
                   搜索候选
                 </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleCompare}
+                  disabled={comparing || candidates.length === 0}
+                >
+                  {comparing ? (
+                    <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <GitCompare className="mr-1 h-3.5 w-3.5" />
+                  )}
+                  多源对比
+                </Button>
                 <Button size="sm" variant="outline" onClick={handleSkip}>
                   <SkipForward className="mr-1 h-3.5 w-3.5" />
                   跳过
@@ -282,6 +336,61 @@ export function ScrapeDetailDialog({ open, onOpenChange, item, onChanged }: Prop
                   })}
                 </div>
               )}
+
+              {compare ? (
+                <div className="space-y-2 rounded-md border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-sm font-medium">字段来源对比</div>
+                    <Button size="sm" variant="ghost" onClick={handleCompare} disabled={comparing}>
+                      重新对比
+                    </Button>
+                  </div>
+                  {compare.errors?.length ? (
+                    <div className="text-xs text-amber-600">
+                      {compare.errors.join("；")}
+                    </div>
+                  ) : null}
+                  <div className="max-h-64 divide-y overflow-y-auto">
+                    {COMPARE_FIELDS.filter((f) => compare.fields[f.key]).map((f) => {
+                      const info = compare.fields[f.key];
+                      const selectedProvider = fieldSelections[f.key] || info.selected;
+                      return (
+                        <div
+                          key={f.key}
+                          className="grid grid-cols-[72px_110px_1fr] items-center gap-2 py-1.5"
+                        >
+                          <span className="text-xs text-muted-foreground">{f.label}</span>
+                          <Select
+                            value={selectedProvider}
+                            onValueChange={(v) =>
+                              setFieldSelections((prev) => ({ ...prev, [f.key]: v }))
+                            }
+                          >
+                            <SelectTrigger className="h-7 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {compare.order
+                                .filter((pid) => info.sources[pid])
+                                .map((pid) => (
+                                  <SelectItem key={pid} value={pid}>
+                                    {pid}
+                                  </SelectItem>
+                                ))}
+                            </SelectContent>
+                          </Select>
+                          <span
+                            className="truncate text-xs"
+                            title={info.sources[selectedProvider] || ""}
+                          >
+                            {info.sources[selectedProvider] || "-"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap items-center gap-4 rounded-md border p-3">
                 <div className="flex items-center gap-2">

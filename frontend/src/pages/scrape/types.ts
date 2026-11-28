@@ -148,6 +148,20 @@ export interface ScrapeSearchResult {
   errors?: string[];
 }
 
+export interface ScrapeCompareField {
+  selected: string;
+  sources: Record<string, string>;
+}
+
+export interface ScrapeCompareResult {
+  item: ScrapeItem;
+  order: string[];
+  sources: Record<string, Record<string, unknown>>;
+  fields: Record<string, ScrapeCompareField>;
+  merged: Record<string, unknown>;
+  errors?: string[];
+}
+
 export interface ScrapeApplyResult {
   item: ScrapeItem;
   result: {
@@ -206,3 +220,23 @@ export const SCRAPE_JOB_STATUS_LABELS: Record<string, string> = {
   failed: "失败",
   cancelled: "已取消",
 };
+
+export const COMPARE_FIELDS: Array<{ key: string; label: string }> = [
+  { key: "title", label: "标题" },
+  { key: "originalTitle", label: "原名" },
+  { key: "year", label: "年份" },
+  { key: "release", label: "发行日期" },
+  { key: "runtime", label: "时长" },
+  { key: "rating", label: "评分" },
+  { key: "studio", label: "片商" },
+  { key: "publisher", label: "发行" },
+  { key: "series", label: "系列" },
+  { key: "code", label: "番号" },
+  { key: "directors", label: "导演" },
+  { key: "actors", label: "演员" },
+  { key: "tags", label: "标签" },
+  { key: "genres", label: "类型" },
+  { key: "poster", label: "海报" },
+  { key: "fanart", label: "背景图" },
+  { key: "thumb", label: "缩略图" },
+];
