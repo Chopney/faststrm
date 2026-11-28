@@ -138,6 +138,21 @@ func DefaultScrapeSettings() ScrapeSettings {
 				Priority: 40,
 				BaseURL:  "https://javdb.com",
 			},
+			"avsox": {
+				Enabled:  false,
+				Priority: 35,
+				BaseURL:  "https://avsox.click",
+			},
+			"jav321": {
+				Enabled:  false,
+				Priority: 45,
+				BaseURL:  "https://www.jav321.com",
+			},
+			"theporndb": {
+				Enabled:  false,
+				Priority: 50,
+				BaseURL:  "https://theporndb.net/graphql",
+			},
 		},
 	}
 }
