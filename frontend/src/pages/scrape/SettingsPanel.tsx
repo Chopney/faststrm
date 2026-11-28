@@ -285,6 +285,35 @@ export function ScrapeSettingsPanel({ initial, sources, onSaved }: Props) {
                         />
                       </div>
                     </>
+                  ) : source.id === "fc2" ? (
+                    <>
+                      <div className="space-y-1">
+                        <Label htmlFor={`base-${source.id}`} className="text-xs">
+                          FC2 Base URL
+                        </Label>
+                        <Input
+                          id={`base-${source.id}`}
+                          value={cfg.baseUrl || ""}
+                          onChange={(e) => updateProvider(source.id, { baseUrl: e.target.value })}
+                          placeholder="https://adult.contents.fc2.com"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`cookie-${source.id}`} className="text-xs">
+                          Cookie（可选，成人确认）
+                        </Label>
+                        <Input
+                          id={`cookie-${source.id}`}
+                          value={cfg.options?.cookie || ""}
+                          onChange={(e) =>
+                            updateProvider(source.id, {
+                              options: { ...(cfg.options || {}), cookie: e.target.value },
+                            })
+                          }
+                          placeholder="age_check_done=1; ..."
+                        />
+                      </div>
+                    </>
                   ) : (
                     <>
                       <div className="space-y-1">
