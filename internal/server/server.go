@@ -29,6 +29,8 @@ import (
 	"github.com/wabisabi926/faststrm/internal/service/rate"
 	"github.com/wabisabi926/faststrm/internal/service/runtime"
 	"github.com/wabisabi926/faststrm/internal/service/scrape"
+	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/airav"
+	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/avbase"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/avsox"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/dmm"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/fc2"
@@ -36,6 +38,7 @@ import (
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/jav321"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/javbus"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/javdb"
+	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/javlibrary"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/remote"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/theporndb"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/tmdb"
@@ -366,6 +369,9 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		{Descriptor: jav321.Descriptor(), New: func(cfg model.ScrapeProviderConfig) scrape.Provider { return jav321.New(cfg) }},
 		{Descriptor: theporndb.Descriptor(), New: func(cfg model.ScrapeProviderConfig) scrape.Provider { return theporndb.New(cfg) }},
 		{Descriptor: dmm.Descriptor(), New: func(cfg model.ScrapeProviderConfig) scrape.Provider { return dmm.New(cfg) }},
+		{Descriptor: javlibrary.Descriptor(), New: func(cfg model.ScrapeProviderConfig) scrape.Provider { return javlibrary.New(cfg) }},
+		{Descriptor: avbase.Descriptor(), New: func(cfg model.ScrapeProviderConfig) scrape.Provider { return avbase.New(cfg) }},
+		{Descriptor: airav.Descriptor(), New: func(cfg model.ScrapeProviderConfig) scrape.Provider { return airav.New(cfg) }},
 	} {
 		if err := scrapeRegistry.Register(f); err != nil {
 			logger.S().Warnf("[Scrape] register %s: %v", f.Descriptor.ID, err)
