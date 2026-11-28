@@ -285,22 +285,22 @@ export function ScrapeSettingsPanel({ initial, sources, onSaved }: Props) {
                         />
                       </div>
                     </>
-                  ) : source.id === "fc2" ? (
+                  ) : ["fc2", "fc2ppvdb", "javbus", "javdb"].includes(source.id) ? (
                     <>
                       <div className="space-y-1">
                         <Label htmlFor={`base-${source.id}`} className="text-xs">
-                          FC2 Base URL
+                          {source.name} Base URL
                         </Label>
                         <Input
                           id={`base-${source.id}`}
                           value={cfg.baseUrl || ""}
                           onChange={(e) => updateProvider(source.id, { baseUrl: e.target.value })}
-                          placeholder="https://adult.contents.fc2.com"
+                          placeholder={source.baseUrl || "https://..."}
                         />
                       </div>
                       <div className="space-y-1">
                         <Label htmlFor={`cookie-${source.id}`} className="text-xs">
-                          Cookie（可选，成人确认）
+                          Cookie（可选）
                         </Label>
                         <Input
                           id={`cookie-${source.id}`}
@@ -310,7 +310,7 @@ export function ScrapeSettingsPanel({ initial, sources, onSaved }: Props) {
                               options: { ...(cfg.options || {}), cookie: e.target.value },
                             })
                           }
-                          placeholder="age_check_done=1; ..."
+                          placeholder="站点 Cookie（登录/年龄确认）"
                         />
                       </div>
                     </>
