@@ -1,0 +1,181 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import axiosInstance from "@/lib/axios";
+import { toast } from "sonner";
+import { Edit3, Library, Loader2, RefreshCw, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  SCRAPE_STATUS_LABELS,
+  SCRAPE_STATUS_STYLES,
+  type ScrapeStatus,
+} from "@/pages/scrape/types";
+import { LibraryEditDialog } from "./EditDialog";
+import type { LibraryItem, LibraryResponse } from "./types";
+
+export default function LibraryPage() {
+  const [items, setItems] = useState<LibraryItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | ScrapeStatus>("all");
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<LibraryItem | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await axiosInstance.get<LibraryResponse>("/api/scrape/library", {
+        params: {
+          q: query.trim() || undefined,
+          status: status === "all" ? undefined : status,
+          limit: 500,
+        },
+      });
+      setItems(res.data.items || []);
+      setTotal(res.data.total || 0);
+    } catch (e: any) {
+      toast.error(e?.response?.data?.error || "加载媒体库失败");
+    } finally {
+      setLoading(false);
+    }
+  }, [query, status]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">媒体库</h1>
+          <p className="text-sm text-muted-foreground">
+            浏览已扫描/已刮削影片，可编辑元数据、写 NFO，或从支持的详情链接重新刮削。
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => void load()} disabled={loading}>
+            {loading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}
+            刷新
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/scrape">去刮削队列</Link>
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full max-w-xs">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            className="pl-8"
+            placeholder="搜索标题 / 番号 / 路径"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <Select value={status} onValueChange={(v) => setStatus(v as "all" | ScrapeStatus)}>
+          <SelectTrigger className="w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部状态</SelectItem>
+            {Object.entries(SCRAPE_STATUS_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="text-sm text-muted-foreground">共 {total} 条</span>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center rounded-md border py-20 text-muted-foreground">
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          加载中…
+        </div>
+      ) : items.length === 0 ? (
+        <div className="rounded-md border border-dashed py-20 text-center text-sm text-muted-foreground">
+          <Library className="mx-auto mb-2 h-8 w-8" />
+          暂无媒体，先到「媒体刮削」扫描本地 STRM。
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {items.map((entry) => {
+            const meta = entry.metadata;
+            const item = entry.item;
+            const title = meta?.title || item.title || item.strmPath;
+            const code = meta?.code || item.code;
+            const year = meta?.year || item.year;
+            return (
+              <Card key={item.id} className="overflow-hidden">
+                <div className="relative aspect-[2/3] bg-muted">
+                  {entry.posterUrl ? (
+                    <img
+                      src={entry.posterUrl}
+                      alt={title}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
+                      {title}
+                    </div>
+                  )}
+                  <Badge
+                    className={`absolute left-2 top-2 ${SCRAPE_STATUS_STYLES[item.status] || ""}`}
+                    variant="secondary"
+                  >
+                    {SCRAPE_STATUS_LABELS[item.status] || item.status}
+                  </Badge>
+                </div>
+                <CardContent className="space-y-2 p-3">
+                  <div className="truncate font-medium" title={title}>
+                    {title}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {[code, year, item.mediaType].filter(Boolean).join(" · ") || "-"}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs text-muted-foreground">
+                      {item.matchProvider || "-"}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setSelected(entry);
+                        setEditOpen(true);
+                      }}
+                    >
+                      <Edit3 className="mr-1 h-3.5 w-3.5" />
+                      编辑/刮削
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <LibraryEditDialog
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        item={selected}
+        onChanged={() => void load()}
+      />
+    </div>
+  );
+}

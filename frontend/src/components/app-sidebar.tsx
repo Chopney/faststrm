@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   Users,
   ListChecks,
+  Library,
   Sparkles,
   Trash2,
   Activity,
@@ -44,6 +45,7 @@ const navGroups: Array<{ label?: string; items: NavItem[] }> = [
   {
     label: "媒体库",
     items: [
+      { title: "媒体库浏览", url: "/library", icon: Library },
       { title: "网盘账号", url: "/account", icon: Users },
       { title: "任务管理", url: "/task", icon: ListChecks },
       { title: "媒体刮削", url: "/scrape", icon: Sparkles },
