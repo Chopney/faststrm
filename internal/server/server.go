@@ -30,6 +30,9 @@ import (
 	"github.com/wabisabi926/faststrm/internal/service/runtime"
 	"github.com/wabisabi926/faststrm/internal/service/scrape"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/fc2"
+	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/fc2ppvdb"
+	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/javbus"
+	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/javdb"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/remote"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/tmdb"
 	"github.com/wabisabi926/faststrm/internal/service/store"
@@ -350,6 +353,15 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		New:        func(cfg model.ScrapeProviderConfig) scrape.Provider { return fc2.New(cfg) },
 	}); err != nil {
 		logger.S().Warnf("[Scrape] register fc2: %v", err)
+	}
+	for _, f := range []scrape.Factory{
+		{Descriptor: fc2ppvdb.Descriptor(), New: func(cfg model.ScrapeProviderConfig) scrape.Provider { return fc2ppvdb.New(cfg) }},
+		{Descriptor: javbus.Descriptor(), New: func(cfg model.ScrapeProviderConfig) scrape.Provider { return javbus.New(cfg) }},
+		{Descriptor: javdb.Descriptor(), New: func(cfg model.ScrapeProviderConfig) scrape.Provider { return javdb.New(cfg) }},
+	} {
+		if err := scrapeRegistry.Register(f); err != nil {
+			logger.S().Warnf("[Scrape] register %s: %v", f.Descriptor.ID, err)
+		}
 	}
 	scrapeService := scrape.New(scrape.Options{
 		Settings: settingsFn,

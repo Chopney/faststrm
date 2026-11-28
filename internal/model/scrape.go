@@ -102,6 +102,21 @@ func DefaultScrapeSettings() ScrapeSettings {
 				Priority: 20,
 				BaseURL:  "https://adult.contents.fc2.com",
 			},
+			"fc2ppvdb": {
+				Enabled:  false,
+				Priority: 25,
+				BaseURL:  "https://fc2ppvdb.com",
+			},
+			"javbus": {
+				Enabled:  false,
+				Priority: 30,
+				BaseURL:  "https://www.javbus.com",
+			},
+			"javdb": {
+				Enabled:  false,
+				Priority: 40,
+				BaseURL:  "https://javdb.com",
+			},
 		},
 	}
 }

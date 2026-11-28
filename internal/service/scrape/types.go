@@ -85,6 +85,7 @@ type Metadata struct {
 	Genres        []string          `json:"genres,omitempty"`
 	Tags          []string          `json:"tags,omitempty"`
 	Studio        string            `json:"studio,omitempty"`
+	Publisher     string            `json:"publisher,omitempty"`
 	Series        string            `json:"series,omitempty"`
 	Directors     []string          `json:"directors,omitempty"`
 	Actors        []string          `json:"actors,omitempty"`

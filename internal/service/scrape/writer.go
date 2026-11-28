@@ -315,6 +315,10 @@ func buildNFO(item model.ScrapeItem, meta *Metadata) string {
 	if meta.Studio != "" {
 		writeTag(&b, "studio", meta.Studio)
 	}
+	if meta.Publisher != "" {
+		writeTag(&b, "publisher", meta.Publisher)
+		writeTag(&b, "label", meta.Publisher)
+	}
 	for _, d := range meta.Directors {
 		writeTag(&b, "director", d)
 	}
