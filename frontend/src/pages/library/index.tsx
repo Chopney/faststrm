@@ -215,7 +215,9 @@ export default function LibraryPage() {
                     {title}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {[code, year, item.mediaType].filter(Boolean).join(" · ") || "-"}
+                    {[code, year, item.mediaType === "adult" ? "" : item.mediaType]
+                      .filter(Boolean)
+                      .join(" · ") || "-"}
                   </div>
                   <div className="truncate text-[11px] text-muted-foreground" title={item.strmPath}>
                     {displayPath(item)}

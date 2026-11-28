@@ -198,7 +198,6 @@ export const MEDIA_TYPE_LABELS: Record<string, string> = {
   movie: "电影",
   tvshow: "剧集",
   episode: "单集",
-  adult: "成人",
 };
 
 export const WRITE_POLICY_LABELS: Record<string, string> = {

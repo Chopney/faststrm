@@ -48,7 +48,7 @@ export function buildScrapeColumns(onOpen: (item: ScrapeItem) => void): ColumnDe
       cell: ({ row }) => {
         const item = row.original;
         const meta = [
-          MEDIA_TYPE_LABELS[item.mediaType] || item.mediaType,
+          item.mediaType === "adult" ? "" : MEDIA_TYPE_LABELS[item.mediaType] || item.mediaType,
           item.year ? String(item.year) : "",
           item.season ? `S${String(item.season).padStart(2, "0")}` : "",
           item.episode ? `E${String(item.episode).padStart(2, "0")}` : "",
