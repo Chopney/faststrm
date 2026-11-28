@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axiosInstance from "@/lib/axios";
 import { toast } from "sonner";
-import { Loader2, RefreshCw, Search, Sparkles } from "lucide-react";
+import { Loader2, Play, RefreshCw, Search, Sparkles, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,13 +15,18 @@ import {
 } from "@/components/ui/select";
 import { DataTable } from "@/components/data-table";
 import { PageTabs } from "@/components/page-tabs";
+import { useTaskEventStream } from "@/lib/sse";
 import { buildScrapeColumns } from "./columns";
 import { ScrapeDetailDialog } from "./DetailDialog";
+import { ScrapeBatchDialog } from "./BatchDialog";
 import { ScrapeSettingsPanel } from "./SettingsPanel";
 import {
+  SCRAPE_JOB_STATUS_LABELS,
   SCRAPE_STATUS_LABELS,
   type ScrapeItem,
   type ScrapeItemsResponse,
+  type ScrapeJob,
+  type ScrapeJobsResponse,
   type ScrapeScanResult,
   type ScrapeSettings,
   type ScrapeSettingsResponse,
@@ -46,6 +52,12 @@ export default function ScrapePage() {
   const [scanning, setScanning] = useState(false);
   const [selected, setSelected] = useState<ScrapeItem | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [job, setJob] = useState<ScrapeJob | null>(null);
+  const [jobPercent, setJobPercent] = useState(0);
+  const [jobDetail, setJobDetail] = useState("");
+  const [batchOpen, setBatchOpen] = useState(false);
+
+  const jobActive = job?.status === "queued" || job?.status === "running";
 
   const loadSettings = useCallback(async () => {
     const res = await axiosInstance.get<ScrapeSettingsResponse>("/api/scrape/settings");
@@ -70,16 +82,36 @@ export default function ScrapePage() {
     setStats(res.data);
   }, []);
 
+  const loadJob = useCallback(async () => {
+    const res = await axiosInstance.get<ScrapeJobsResponse>("/api/scrape/jobs", { params: { limit: 1 } });
+    const latest = res.data.jobs?.[0] || null;
+    setJob(latest);
+    if (latest) {
+      const pct = latest.total > 0 ? (latest.processed / latest.total) * 100 : 0;
+      setJobPercent(pct);
+      setJobDetail(
+        latest.current ||
+          (latest.status === "completed"
+            ? "任务已完成"
+            : latest.status === "failed"
+              ? "任务失败"
+              : latest.status === "cancelled"
+                ? "任务已取消"
+                : "等待开始")
+      );
+    }
+  }, []);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      await Promise.all([loadSettings(), loadItems(), loadStats()]);
+      await Promise.all([loadSettings(), loadItems(), loadStats(), loadJob()]);
     } catch (e: any) {
       toast.error(e?.response?.data?.error || "加载刮削数据失败");
     } finally {
       setLoading(false);
     }
-  }, [loadSettings, loadItems, loadStats]);
+  }, [loadSettings, loadItems, loadStats, loadJob]);
 
   useEffect(() => {
     void loadAll();
@@ -93,6 +125,39 @@ export default function ScrapePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, status]);
+
+  useTaskEventStream(jobActive ? job?.id : undefined, {
+    onProgress: (e) => {
+      const pct = Number.parseFloat(e.overallPercent || "0");
+      if (Number.isFinite(pct)) setJobPercent(pct);
+      if (e.stageDetail) setJobDetail(e.stageDetail);
+    },
+    onLog: (e) => {
+      if (e.message) setJobDetail(e.message);
+    },
+    onComplete: () => {
+      void loadJob();
+      void loadItems();
+      void loadStats();
+    },
+  });
+
+  const jobId = job?.id;
+  useEffect(() => {
+    if (!jobId || !jobActive) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await axiosInstance.get<ScrapeJob>("/api/scrape/job", { params: { id: jobId } });
+        setJob(res.data);
+        const pct = res.data.total > 0 ? (res.data.processed / res.data.total) * 100 : 0;
+        setJobPercent(pct);
+        if (res.data.current) setJobDetail(res.data.current);
+      } catch {
+        // SSE 是主通道；轮询失败不打断页面。
+      }
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [jobId, jobActive, loadItems, loadStats]);
 
   const columns = useMemo(
     () =>
@@ -118,6 +183,23 @@ export default function ScrapePage() {
     }
   };
 
+  const handleBatchStarted = (next: ScrapeJob) => {
+    setJob(next);
+    setJobPercent(0);
+    setJobDetail("排队中…");
+  };
+
+  const handleCancelJob = async () => {
+    if (!job) return;
+    try {
+      await axiosInstance.post("/api/scrape/job/cancel", { id: job.id });
+      toast.info("已请求取消批量任务");
+      void loadJob();
+    } catch (e: any) {
+      toast.error(e?.response?.data?.error || "取消失败");
+    }
+  };
+
   const tabs = [
     { id: "queue" as Tab, label: "刮削队列", icon: Sparkles },
     { id: "settings" as Tab, label: "刮削设置" },
@@ -137,7 +219,15 @@ export default function ScrapePage() {
             {loading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}
             刷新
           </Button>
-          <Button onClick={handleScan} disabled={scanning || !settings?.enabled}>
+          <Button
+            variant="outline"
+            onClick={() => setBatchOpen(true)}
+            disabled={!settings?.enabled || jobActive}
+          >
+            <Play className="mr-1 h-4 w-4" />
+            批量刮削
+          </Button>
+          <Button onClick={handleScan} disabled={scanning || !settings?.enabled || jobActive}>
             {scanning ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Search className="mr-1 h-4 w-4" />}
             扫描媒体库
           </Button>
@@ -159,6 +249,41 @@ export default function ScrapePage() {
           </Card>
         ))}
       </div>
+
+      {job ? (
+        <Card>
+          <CardContent className="space-y-2 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">批量任务</span>
+                <Badge variant="secondary">{SCRAPE_JOB_STATUS_LABELS[job.status] || job.status}</Badge>
+                <span className="text-xs text-muted-foreground">
+                  {job.mode === "auto" ? "搜索并自动应用" : "仅搜索"}
+                </span>
+              </div>
+              {jobActive ? (
+                <Button size="sm" variant="outline" onClick={handleCancelJob}>
+                  <Square className="mr-1 h-3.5 w-3.5" />
+                  取消
+                </Button>
+              ) : null}
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded bg-muted">
+              <div
+                className="h-2 rounded bg-primary transition-all"
+                style={{ width: `${Math.max(0, Math.min(100, jobPercent))}%` }}
+              />
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {jobDetail || job.current || "等待开始"} · 已处理 {job.processed}/{job.total}（成功 {job.succeeded}
+              · 失败 {job.failed} · 跳过 {job.skipped}）
+            </div>
+            {job.error && !jobActive ? (
+              <div className="text-xs text-destructive">{job.error}</div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <PageTabs tabs={tabs} value={tab} onChange={setTab} />
 
@@ -222,6 +347,12 @@ export default function ScrapePage() {
           加载设置…
         </div>
       )}
+
+      <ScrapeBatchDialog
+        open={batchOpen}
+        onOpenChange={setBatchOpen}
+        onStarted={handleBatchStarted}
+      />
 
       <ScrapeDetailDialog
         open={detailOpen}

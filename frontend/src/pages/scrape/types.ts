@@ -1,5 +1,36 @@
 export type ScrapeStatus = "pending" | "matched" | "applied" | "failed" | "skipped";
 
+export type ScrapeJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+
+export interface ScrapeJob {
+  id: string;
+  mode: "auto" | "search" | string;
+  status: ScrapeJobStatus;
+  total: number;
+  processed: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  current?: string;
+  error?: string;
+  createdAt?: number;
+  updatedAt?: number;
+  startedAt?: number;
+  endedAt?: number;
+}
+
+export interface ScrapeJobsResponse {
+  jobs: ScrapeJob[];
+}
+
+export interface ScrapeBatchRequest {
+  mode: "auto" | "search";
+  status?: string;
+  limit: number;
+  overwrite: boolean;
+  writeImages: boolean;
+}
+
 export interface ScrapeItem {
   id: string;
   root: string;
@@ -156,4 +187,12 @@ export const NFO_NAMING_LABELS: Record<string, string> = {
   auto: "自动",
   folder: "目录级（movie.nfo / poster.jpg）",
   per_file: "文件级（<文件名>.nfo / <文件名>-poster.jpg）",
+};
+
+export const SCRAPE_JOB_STATUS_LABELS: Record<string, string> = {
+  queued: "排队中",
+  running: "运行中",
+  completed: "已完成",
+  failed: "失败",
+  cancelled: "已取消",
 };
