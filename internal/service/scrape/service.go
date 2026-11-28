@@ -541,7 +541,9 @@ func (s *Service) Library(ctx context.Context, status, query string, limit, offs
 		if meta, sourceURL := s.loadMetadata(ctx, item.ID); meta != nil {
 			entry.Metadata = meta
 			entry.SourceURL = sourceURL
-			entry.PosterURL = firstURL(meta.PosterURLs)
+			if item.PosterPath != "" || len(meta.PosterURLs) > 0 {
+				entry.PosterURL = "/api/scrape/asset?id=" + item.ID
+			}
 		}
 		out = append(out, entry)
 	}
@@ -561,7 +563,9 @@ func (s *Service) GetLibraryItem(ctx context.Context, id string) (*LibraryItem, 
 	if meta, sourceURL := s.loadMetadata(ctx, item.ID); meta != nil {
 		out.Metadata = meta
 		out.SourceURL = sourceURL
-		out.PosterURL = firstURL(meta.PosterURLs)
+		if item.PosterPath != "" || len(meta.PosterURLs) > 0 {
+			out.PosterURL = "/api/scrape/asset?id=" + item.ID
+		}
 	}
 	return out, nil
 }

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -537,6 +538,27 @@ func HandleScrapeRescrapePOST(deps ScrapeDeps) http.HandlerFunc {
 			return
 		}
 		httpx.WriteJson(w, http.StatusOK, item)
+	}
+}
+
+// HandleScrapeAssetGET GET /api/scrape/asset?id=
+//
+// 公开图片端点：只按条目 ID 读取已保存的本地海报或代理元数据海报，不接受任意路径。
+func HandleScrapeAssetGET(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			http.NotFound(w, r)
+			return
+		}
+		asset, err := deps.Service.OpenPoster(r.Context(), strings.TrimSpace(r.URL.Query().Get("id")))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer asset.Reader.Close()
+		w.Header().Set("Content-Type", asset.ContentType)
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_, _ = io.Copy(w, asset.Reader)
 	}
 }
 

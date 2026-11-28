@@ -56,6 +56,8 @@ func RegisterRoutes(
 		{Method: http.MethodPost, Path: "/api/emby/webhook", Handler: middleware.CORS(handler.HandleEmbyWebhook(embyDeps))},
 		// 阶段6: Telegram Webhook 回调（公开，无 JWT，自带 secret_token 校验）
 		{Method: http.MethodPost, Path: "/api/notify/webhook", Handler: middleware.CORS(handler.HandleTelegramWebhook(notifyDeps))},
+		// 媒体库海报（公开只读；仅按条目 ID 读取本地/元数据海报）
+		{Method: http.MethodGet, Path: "/api/scrape/asset", Handler: middleware.CORS(handler.HandleScrapeAssetGET(scrapeDeps))},
 	}
 	server.AddRoutes(publicRoutes)
 
