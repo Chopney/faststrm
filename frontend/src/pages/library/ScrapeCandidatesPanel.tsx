@@ -39,6 +39,34 @@ function deriveCandidates(detail: ScrapeDetail | null): ScrapeCandidate[] {
   return out.sort((a, b) => (b.score || 0) - (a.score || 0));
 }
 
+function CandidatePoster({ src, title }: { src?: string; title: string }) {
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  if (!src || failed) {
+    return (
+      <div className="mb-1 flex aspect-[2/3] items-center justify-center bg-muted text-xs text-muted-foreground">
+        无图
+      </div>
+    );
+  }
+  return (
+    <div className="relative mb-1 aspect-[2/3] overflow-hidden rounded bg-muted">
+      {!loaded ? (
+        <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
+          加载中…
+        </div>
+      ) : null}
+      <img
+        src={src}
+        alt={title}
+        className={`h-full w-full object-cover transition-opacity ${loaded ? "opacity-100" : "opacity-0"}`}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+}
+
 export function ScrapeCandidatesPanel({ itemId, onApplied }: Props) {
   const [candidates, setCandidates] = useState<ScrapeCandidate[]>([]);
   const [selected, setSelected] = useState<ScrapeCandidate | null>(null);
@@ -49,12 +77,38 @@ export function ScrapeCandidatesPanel({ itemId, onApplied }: Props) {
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
 
+  const hydratePreviews = async (list: ScrapeCandidate[]) => {
+    const targets = list.filter((c) => !c.posterUrl).slice(0, 8);
+    await Promise.allSettled(
+      targets.map(async (c) => {
+        try {
+          const res = await axiosInstance.post<ScrapeCandidate>("/api/scrape/candidate/preview", {
+            id: itemId,
+            provider: c.provider,
+            candidateId: c.id,
+          });
+          if (!res.data.posterUrl) return;
+          setCandidates((prev) =>
+            prev.map((item) =>
+              item.provider === c.provider && item.id === c.id
+                ? { ...item, posterUrl: res.data.posterUrl }
+                : item,
+            ),
+          );
+        } catch {
+          // 单个候选没有海报时保持占位。
+        }
+      }),
+    );
+  };
+
   const load = useCallback(async () => {
     try {
       const res = await axiosInstance.get<ScrapeDetail>("/api/scrape/item", { params: { id: itemId } });
       const list = deriveCandidates(res.data);
       setCandidates(list);
       setSelected(list[0] || null);
+      void hydratePreviews(list);
     } catch {
       // 候选加载失败不阻塞元数据编辑。
     }
@@ -76,6 +130,7 @@ export function ScrapeCandidatesPanel({ itemId, onApplied }: Props) {
       setSelected(res.data.candidates?.[0] || null);
       setCompare(null);
       setFieldSelections({});
+      void hydratePreviews(res.data.candidates || []);
       if (!res.data.candidates?.length) toast.info("没有找到候选");
     } catch (e: any) {
       setError(e?.response?.data?.error || "搜索失败");
@@ -163,13 +218,7 @@ export function ScrapeCandidatesPanel({ itemId, onApplied }: Props) {
                 active ? "border-primary bg-primary/5" : "hover:bg-muted/50"
               }`}
             >
-              {c.posterUrl ? (
-                <img src={c.posterUrl} alt={c.title} className="mb-1 aspect-[2/3] w-full rounded object-cover" />
-              ) : (
-                <div className="mb-1 flex aspect-[2/3] items-center justify-center bg-muted text-xs text-muted-foreground">
-                  无图
-                </div>
-              )}
+              <CandidatePoster src={c.posterUrl} title={c.title} />
               <Badge variant="outline">{c.provider}</Badge>
               <div className="mt-1 truncate text-xs">{c.title}</div>
             </button>
