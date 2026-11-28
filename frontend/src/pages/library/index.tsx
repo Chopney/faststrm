@@ -29,6 +29,14 @@ function formatUpdated(ms?: number): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function displayPath(item: LibraryItem["item"]): string {
+  const root = (item.root || "").replace(/[\\/]+$/, "");
+  if (root && item.strmPath.startsWith(root)) {
+    return item.strmPath.slice(root.length).replace(/^[\\/]+/, "");
+  }
+  return item.strmPath;
+}
+
 export default function LibraryPage() {
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -208,6 +216,9 @@ export default function LibraryPage() {
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {[code, year, item.mediaType].filter(Boolean).join(" · ") || "-"}
+                  </div>
+                  <div className="truncate text-[11px] text-muted-foreground" title={item.strmPath}>
+                    {displayPath(item)}
                   </div>
                   <div className="mt-auto flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span className="truncate">{item.matchProvider || "-"}</span>
