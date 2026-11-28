@@ -176,6 +176,7 @@ export interface ScrapeScanResult {
   added: number;
   updated: number;
   skipped: number;
+  imported?: number;
 }
 
 export const SCRAPE_STATUS_LABELS: Record<ScrapeStatus, string> = {

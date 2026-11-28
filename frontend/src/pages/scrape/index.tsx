@@ -174,7 +174,7 @@ export default function ScrapePage() {
     try {
       const res = await axiosInstance.post<ScrapeScanResult>("/api/scrape/scan");
       toast.success(
-        `扫描完成：发现 ${res.data.found}，新增 ${res.data.added}，更新 ${res.data.updated}，跳过 ${res.data.skipped}`
+        `扫描完成：发现 ${res.data.found}，新增 ${res.data.added}，更新 ${res.data.updated}，导入已有刮削 ${res.data.imported || 0}，跳过 ${res.data.skipped}`
       );
       await Promise.all([loadItems(), loadStats()]);
     } catch (e: any) {
