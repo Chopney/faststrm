@@ -48,6 +48,7 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 | GET | `/api/scrape/stats` | 队列统计 |
 | GET | `/api/scrape/library?status=&q=&limit=&offset=` | 媒体库浏览（条目 + 完整元数据） |
 | GET | `/api/scrape/library/item?id=` | 单个媒体库条目 |
+| GET | `/api/scrape/asset?id=&type=&index=` | 媒体库本地预览图（公开只读） |
 | PUT | `/api/scrape/item/metadata` | 保存人工编辑的元数据，可选写 NFO/图片 |
 | POST | `/api/scrape/item/rescrape` | body `{id,url}`，从受支持详情链接重新刮削 |
 | POST | `/api/scrape/jobs` | 创建批量任务；body `{mode,status,limit,overwrite,writeImages}` |
@@ -91,7 +92,19 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 
 ## 3.4 媒体库浏览与编辑
 
-`GET /api/scrape/library` 返回条目与已保存的完整元数据（`scrape_metadata`），前端「媒体库浏览」以海报卡片展示。
+`GET /api/scrape/library` 返回条目与已保存的完整元数据（`scrape_metadata`），前端「媒体库浏览」以海报卡片展示。点击卡片进入统一「媒体详情」，不再单独放编辑按钮；刮削记录的「详情」也打开同一详情。
+
+详情页顶部提供本地预览：
+
+- `GET /api/scrape/asset?id=&type=poster|fanart|thumb|extrafanart&index=`（公开只读）
+- 优先读取 STRM 同目录的 `poster/fanart/thumb`、`extrafanart/*` 或 `<basename>-poster` 等本地文件；缺失时才按元数据 URL 代理下载
+- 不接受任意文件路径，只按条目 ID 和固定资源类型读取
+
+详情页包含：
+- 本地海报/背景图/缩略图预览
+- 元数据编辑表单
+- 从受支持详情链接重刮
+- 刮削候选搜索、多源字段对比、应用候选（与刮削记录共用）
 
 - 编辑字段：标题、原名、番号、年份、发行日期、时长、评分、片商、发行、系列、简介、演员、导演、标签、类型、海报 URL。
 - `PUT /api/scrape/item/metadata` body：
