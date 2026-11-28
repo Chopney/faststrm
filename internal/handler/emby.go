@@ -635,6 +635,7 @@ func HandleSettingsGET(deps EmbyDeps) http.HandlerFunc {
 		clone.Telegram.BotToken = maskBotToken(settings.Telegram.BotToken)
 		// Telegram.WebhookSecretToken 完全不回前端（前端亦无对应输入框）
 		clone.Telegram.WebhookSecretToken = ""
+		clone.Scrape = MaskScrapeSettings(settings.Scrape)
 		httpx.OkJson(w, clone)
 	}
 }

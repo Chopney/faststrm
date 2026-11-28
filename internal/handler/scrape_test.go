@@ -1,0 +1,184 @@
+package handler
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/wabisabi926/faststrm/internal/model"
+	"github.com/wabisabi926/faststrm/internal/service/db"
+	"github.com/wabisabi926/faststrm/internal/service/scrape"
+	"github.com/wabisabi926/faststrm/internal/service/store"
+)
+
+type fakeScrapeProvider struct{}
+
+func (fakeScrapeProvider) Descriptor() scrape.Descriptor {
+	return scrape.Descriptor{
+		ID:           "fake",
+		Name:         "Fake",
+		Version:      "1",
+		Capabilities: []string{scrape.CapabilityMetadata},
+		ContentTypes: []scrape.ContentType{scrape.ContentMovie},
+	}
+}
+
+func (fakeScrapeProvider) Search(context.Context, scrape.Query) ([]scrape.Candidate, error) {
+	return []scrape.Candidate{{Provider: "fake", ID: "1", Title: "Test Movie", Score: 0.99}}, nil
+}
+
+func (fakeScrapeProvider) Fetch(context.Context, scrape.Candidate) (*scrape.Metadata, error) {
+	return &scrape.Metadata{
+		Provider:    "fake",
+		ProviderID:  "1",
+		ContentType: scrape.ContentMovie,
+		Title:       "Test Movie",
+		Plot:        "plot",
+		Year:        2024,
+		ExternalIDs: map[string]string{"fake": "1"},
+	}, nil
+}
+
+func newScrapeTestDeps(t *testing.T) (ScrapeDeps, string) {
+	t.Helper()
+	dir := t.TempDir()
+	mediaDir := filepath.Join(dir, "media")
+	if err := os.MkdirAll(mediaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	strm := filepath.Join(mediaDir, "Test.Movie.2024.strm")
+	if err := os.WriteFile(strm, []byte("https://example.com/a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	settingsStore := store.NewSettingsStore("salt", dir)
+	if _, err := settingsStore.Update(func(s *model.Settings) error {
+		s.Scrape.Enabled = true
+		s.Scrape.Roots = []string{mediaDir}
+		s.Scrape.WritePolicy = model.ScrapeWritePolicyFillMissing
+		s.Scrape.Providers["fake"] = model.ScrapeProviderConfig{
+			Enabled: true, Priority: 1, APIKey: "secret-key",
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	conn, err := db.OpenNew(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	reg := scrape.NewRegistry()
+	if err := reg.Register(scrape.Factory{
+		Descriptor: fakeScrapeProvider{}.Descriptor(),
+		New:        func(model.ScrapeProviderConfig) scrape.Provider { return fakeScrapeProvider{} },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	svc := scrape.New(scrape.Options{
+		Settings: func() *model.Settings {
+			s, err := settingsStore.ReadSettings()
+			if err != nil {
+				return nil
+			}
+			return s
+		},
+		Repo:     db.NewScrapeRepo(conn),
+		Registry: reg,
+	})
+	return ScrapeDeps{SettingsStore: settingsStore, Service: svc}, mediaDir
+}
+
+func doJSON(t *testing.T, h http.HandlerFunc, method, path string, body any, out any) int {
+	t.Helper()
+	var reader *bytes.Reader
+	if body == nil {
+		reader = bytes.NewReader(nil)
+	} else {
+		data, _ := json.Marshal(body)
+		reader = bytes.NewReader(data)
+	}
+	req := httptest.NewRequest(method, path, reader)
+	rr := httptest.NewRecorder()
+	h(rr, req)
+	if out != nil && rr.Code == http.StatusOK {
+		if err := json.Unmarshal(rr.Body.Bytes(), out); err != nil {
+			t.Fatalf("decode response: %v body=%s", err, rr.Body.String())
+		}
+	}
+	return rr.Code
+}
+
+func TestScrapeHandlersScanSearchApply(t *testing.T) {
+	deps, mediaDir := newScrapeTestDeps(t)
+
+	var scanRes scrape.ScanResult
+	if code := doJSON(t, HandleScrapeScanPOST(deps), http.MethodPost, "/api/scrape/scan", nil, &scanRes); code != http.StatusOK {
+		t.Fatalf("scan code = %d", code)
+	}
+	if scanRes.Found != 1 || scanRes.Added != 1 {
+		t.Fatalf("scan = %+v", scanRes)
+	}
+
+	var list struct {
+		Items []model.ScrapeItem `json:"items"`
+	}
+	if code := doJSON(t, HandleScrapeItemsGET(deps), http.MethodGet, "/api/scrape/items", nil, &list); code != http.StatusOK {
+		t.Fatalf("list code = %d", code)
+	}
+	if len(list.Items) != 1 {
+		t.Fatalf("items = %+v", list.Items)
+	}
+	item := list.Items[0]
+
+	var searchRes scrape.SearchResult
+	if code := doJSON(t, HandleScrapeSearchPOST(deps), http.MethodPost, "/api/scrape/search", map[string]string{"id": item.ID}, &searchRes); code != http.StatusOK {
+		t.Fatalf("search code = %d", code)
+	}
+	if len(searchRes.Candidates) != 1 || searchRes.Candidates[0].ID != "1" {
+		t.Fatalf("candidates = %+v", searchRes.Candidates)
+	}
+
+	var applyRes scrape.ApplyResult
+	if code := doJSON(t, HandleScrapeApplyPOST(deps), http.MethodPost, "/api/scrape/apply", map[string]any{
+		"id": item.ID, "provider": "fake", "candidateId": "1", "writeImages": false,
+	}, &applyRes); code != http.StatusOK {
+		t.Fatalf("apply code = %d", code)
+	}
+	if applyRes.Item.Status != model.ScrapeStatusApplied {
+		t.Fatalf("status = %s", applyRes.Item.Status)
+	}
+	nfo := filepath.Join(mediaDir, "movie.nfo")
+	if _, err := os.Stat(nfo); err != nil {
+		t.Fatalf("nfo missing: %v", err)
+	}
+}
+
+func TestScrapeSettingsMasksSecrets(t *testing.T) {
+	deps, _ := newScrapeTestDeps(t)
+	var resp struct {
+		Settings model.ScrapeSettings `json:"settings"`
+	}
+	if code := doJSON(t, HandleScrapeSettingsGET(deps), http.MethodGet, "/api/scrape/settings", nil, &resp); code != http.StatusOK {
+		t.Fatalf("settings code = %d", code)
+	}
+	if got := resp.Settings.Providers["fake"].APIKey; got == "secret-key" || got == "" {
+		t.Fatalf("api key not masked: %q", got)
+	}
+
+	if code := doJSON(t, HandleScrapeSettingsPOST(deps), http.MethodPost, "/api/scrape/settings", map[string]any{
+		"enabled": true,
+		"providers": map[string]any{
+			"fake": map[string]any{"enabled": true, "priority": 2},
+		},
+	}, nil); code != http.StatusOK {
+		t.Fatalf("settings save code = %d", code)
+	}
+}

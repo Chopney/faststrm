@@ -36,6 +36,7 @@ func RegisterRoutes(
 	embyDeps handler.EmbyDeps,
 	lifeMonitorDeps handler.LifeMonitorDeps,
 	cleanupInteraction *handler.StrmCleanupInteraction,
+	scrapeDeps handler.ScrapeDeps,
 ) {
 	jwtMW := middleware.JWTMiddleware(issuer)
 
@@ -143,6 +144,17 @@ func RegisterRoutes(
 		{Method: http.MethodGet, Path: "/api/history/strm", Handler: corsJWT(handler.HandleStrmHistoryList(handler.StrmHistoryDeps{DB: execDeps.SQLiteDB}))},
 		{Method: http.MethodGet, Path: "/api/history/strm/stats", Handler: corsJWT(handler.HandleStrmHistoryStats(handler.StrmHistoryDeps{DB: execDeps.SQLiteDB}))},
 		{Method: http.MethodGet, Path: "/api/history/strm/:id", Handler: corsJWT(handler.HandleStrmHistoryDetail(handler.StrmHistoryDeps{DB: execDeps.SQLiteDB}))},
+		// 媒体刮削（P0：扫描/搜索/人工确认/写 NFO+图片）
+		{Method: http.MethodGet, Path: "/api/scrape/sources", Handler: corsJWT(handler.HandleScrapeSourcesGET(scrapeDeps))},
+		{Method: http.MethodGet, Path: "/api/scrape/settings", Handler: corsJWT(handler.HandleScrapeSettingsGET(scrapeDeps))},
+		{Method: http.MethodPost, Path: "/api/scrape/settings", Handler: corsJWT(handler.HandleScrapeSettingsPOST(scrapeDeps))},
+		{Method: http.MethodPost, Path: "/api/scrape/scan", Handler: corsJWT(handler.HandleScrapeScanPOST(scrapeDeps))},
+		{Method: http.MethodGet, Path: "/api/scrape/items", Handler: corsJWT(handler.HandleScrapeItemsGET(scrapeDeps))},
+		{Method: http.MethodGet, Path: "/api/scrape/item", Handler: corsJWT(handler.HandleScrapeItemGET(scrapeDeps))},
+		{Method: http.MethodPost, Path: "/api/scrape/search", Handler: corsJWT(handler.HandleScrapeSearchPOST(scrapeDeps))},
+		{Method: http.MethodPost, Path: "/api/scrape/apply", Handler: corsJWT(handler.HandleScrapeApplyPOST(scrapeDeps))},
+		{Method: http.MethodPost, Path: "/api/scrape/skip", Handler: corsJWT(handler.HandleScrapeSkipPOST(scrapeDeps))},
+		{Method: http.MethodGet, Path: "/api/scrape/stats", Handler: corsJWT(handler.HandleScrapeStatsGET(scrapeDeps))},
 		// 目录
 		{Method: http.MethodGet, Path: "/api/directory/remote/list", Handler: corsJWT(handler.HandleRemoteDirList(dirDeps))},
 		{Method: http.MethodPost, Path: "/api/directory/local/list", Handler: corsJWT(handler.HandleLocalDirList(dirDeps))},

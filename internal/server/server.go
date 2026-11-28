@@ -28,6 +28,9 @@ import (
 	"github.com/wabisabi926/faststrm/internal/service/notify"
 	"github.com/wabisabi926/faststrm/internal/service/rate"
 	"github.com/wabisabi926/faststrm/internal/service/runtime"
+	"github.com/wabisabi926/faststrm/internal/service/scrape"
+	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/remote"
+	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/tmdb"
 	"github.com/wabisabi926/faststrm/internal/service/store"
 	"github.com/wabisabi926/faststrm/internal/service/strm"
 	"github.com/wabisabi926/faststrm/internal/service/task"
@@ -327,10 +330,42 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		logger.S().Infof("[Phase6] TelegramBot 已注入 cleanupInteraction，TG 按钮通知就绪")
 	}
 
+	// 媒体刮削：Provider 注册 + 独立 Service（复用 SQLite 与 Emby 防抖刷库）
+	scrapeRegistry := scrape.NewRegistry()
+	if err := scrapeRegistry.Register(scrape.Factory{
+		Descriptor: tmdb.Descriptor(),
+		New:        func(cfg model.ScrapeProviderConfig) scrape.Provider { return tmdb.New(cfg) },
+	}); err != nil {
+		logger.S().Warnf("[Scrape] register tmdb: %v", err)
+	}
+	if err := scrapeRegistry.Register(scrape.Factory{
+		Descriptor: remote.Descriptor(),
+		New:        func(cfg model.ScrapeProviderConfig) scrape.Provider { return remote.New(cfg) },
+	}); err != nil {
+		logger.S().Warnf("[Scrape] register remote: %v", err)
+	}
+	scrapeService := scrape.New(scrape.Options{
+		Settings: settingsFn,
+		Repo:     db.NewScrapeRepo(execDeps.SQLiteDB),
+		Registry: scrapeRegistry,
+		Refresh: func(ctx context.Context, path string) error {
+			if embyRefresh == nil {
+				return nil
+			}
+			return embyRefresh.RefreshByPath(ctx, path)
+		},
+	})
+	scrapeDeps := handler.ScrapeDeps{
+		SettingsStore:   settingsStore,
+		Settings:        settingsFn,
+		Service:         scrapeService,
+		OnSettingsSaved: embyDeps.OnSettingsSaved,
+	}
+
 	// 注册路由
 	RegisterRoutes(server, settingsFn, issuer, client, accountStore, settingsStore, tasksStore, strmCacheStore,
 		taskHistoryRepo, taskRuntime, scheduler, execDeps,
-		notifyDeps, embyDeps, lifeMonitorDeps, cleanupInteraction)
+		notifyDeps, embyDeps, lifeMonitorDeps, cleanupInteraction, scrapeDeps)
 
 	// 若生活监控已在配置中启用，启动后台监控（异步）
 	if mon != nil {
