@@ -550,7 +550,12 @@ func HandleScrapeAssetGET(deps ScrapeDeps) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		asset, err := deps.Service.OpenPoster(r.Context(), strings.TrimSpace(r.URL.Query().Get("id")))
+		kind := strings.TrimSpace(r.URL.Query().Get("type"))
+		if kind == "" {
+			kind = "poster"
+		}
+		index, _ := strconv.Atoi(r.URL.Query().Get("index"))
+		asset, err := deps.Service.OpenAsset(r.Context(), strings.TrimSpace(r.URL.Query().Get("id")), kind, index)
 		if err != nil {
 			http.NotFound(w, r)
 			return
