@@ -347,6 +347,7 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 	scrapeService := scrape.New(scrape.Options{
 		Settings: settingsFn,
 		Repo:     db.NewScrapeRepo(execDeps.SQLiteDB),
+		Jobs:     db.NewScrapeJobRepo(execDeps.SQLiteDB),
 		Registry: scrapeRegistry,
 		Refresh: func(ctx context.Context, path string) error {
 			if embyRefresh == nil {
@@ -355,6 +356,9 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 			return embyRefresh.RefreshByPath(ctx, path)
 		},
 	})
+	if err := scrapeService.RecoverBatches(context.Background()); err != nil {
+		logger.S().Warnf("[Scrape] recover interrupted jobs: %v", err)
+	}
 	scrapeDeps := handler.ScrapeDeps{
 		SettingsStore:   settingsStore,
 		Settings:        settingsFn,

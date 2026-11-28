@@ -155,6 +155,10 @@ func RegisterRoutes(
 		{Method: http.MethodPost, Path: "/api/scrape/apply", Handler: corsJWT(handler.HandleScrapeApplyPOST(scrapeDeps))},
 		{Method: http.MethodPost, Path: "/api/scrape/skip", Handler: corsJWT(handler.HandleScrapeSkipPOST(scrapeDeps))},
 		{Method: http.MethodGet, Path: "/api/scrape/stats", Handler: corsJWT(handler.HandleScrapeStatsGET(scrapeDeps))},
+		{Method: http.MethodPost, Path: "/api/scrape/jobs", Handler: corsJWT(handler.HandleScrapeBatchStartPOST(scrapeDeps))},
+		{Method: http.MethodGet, Path: "/api/scrape/jobs", Handler: corsJWT(handler.HandleScrapeJobsGET(scrapeDeps))},
+		{Method: http.MethodGet, Path: "/api/scrape/job", Handler: corsJWT(handler.HandleScrapeJobGET(scrapeDeps))},
+		{Method: http.MethodPost, Path: "/api/scrape/job/cancel", Handler: corsJWT(handler.HandleScrapeJobCancelPOST(scrapeDeps))},
 		// 目录
 		{Method: http.MethodGet, Path: "/api/directory/remote/list", Handler: corsJWT(handler.HandleRemoteDirList(dirDeps))},
 		{Method: http.MethodPost, Path: "/api/directory/local/list", Handler: corsJWT(handler.HandleLocalDirList(dirDeps))},

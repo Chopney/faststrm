@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/wabisabi926/faststrm/internal/model"
 	"github.com/wabisabi926/faststrm/internal/service/db"
@@ -91,6 +92,7 @@ func newScrapeTestDeps(t *testing.T) (ScrapeDeps, string) {
 			return s
 		},
 		Repo:     db.NewScrapeRepo(conn),
+		Jobs:     db.NewScrapeJobRepo(conn),
 		Registry: reg,
 	})
 	return ScrapeDeps{SettingsStore: settingsStore, Service: svc}, mediaDir
@@ -180,5 +182,39 @@ func TestScrapeSettingsMasksSecrets(t *testing.T) {
 		},
 	}, nil); code != http.StatusOK {
 		t.Fatalf("settings save code = %d", code)
+	}
+}
+
+func TestScrapeBatchAuto(t *testing.T) {
+	deps, mediaDir := newScrapeTestDeps(t)
+	if code := doJSON(t, HandleScrapeScanPOST(deps), http.MethodPost, "/api/scrape/scan", nil, nil); code != http.StatusOK {
+		t.Fatalf("scan code = %d", code)
+	}
+	var job model.ScrapeJob
+	if code := doJSON(t, HandleScrapeBatchStartPOST(deps), http.MethodPost, "/api/scrape/jobs", map[string]any{
+		"mode": "auto", "limit": 10, "writeImages": false,
+	}, &job); code != http.StatusOK {
+		t.Fatalf("start batch code = %d", code)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var got model.ScrapeJob
+		if code := doJSON(t, HandleScrapeJobGET(deps), http.MethodGet, "/api/scrape/job?id="+job.ID, nil, &got); code != http.StatusOK {
+			t.Fatalf("get job code = %d", code)
+		}
+		if got.Status == model.ScrapeJobStatusCompleted || got.Status == model.ScrapeJobStatusFailed || got.Status == model.ScrapeJobStatusCancelled {
+			job = got
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if job.Status != model.ScrapeJobStatusCompleted {
+		t.Fatalf("job status = %s error=%s", job.Status, job.Error)
+	}
+	if job.Succeeded != 1 {
+		t.Fatalf("job = %+v", job)
+	}
+	if _, err := os.Stat(filepath.Join(mediaDir, "movie.nfo")); err != nil {
+		t.Fatalf("nfo missing: %v", err)
 	}
 }

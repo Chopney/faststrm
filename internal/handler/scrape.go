@@ -419,3 +419,111 @@ func HandleScrapeStatsGET(deps ScrapeDeps) http.HandlerFunc {
 		httpx.WriteJson(w, http.StatusOK, stats)
 	}
 }
+
+type scrapeBatchBody struct {
+	Mode        string `json:"mode"`
+	Status      string `json:"status"`
+	Limit       int    `json:"limit"`
+	Overwrite   bool   `json:"overwrite"`
+	WriteImages *bool  `json:"writeImages"`
+}
+
+// HandleScrapeBatchStartPOST POST /api/scrape/jobs
+func HandleScrapeBatchStartPOST(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": "刮削服务未初始化"})
+			return
+		}
+		var body scrapeBatchBody
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+			return
+		}
+		mode := strings.TrimSpace(body.Mode)
+		if mode == "" {
+			mode = model.ScrapeJobModeAuto
+		}
+		status := strings.TrimSpace(body.Status)
+		if status == "all" {
+			status = ""
+		}
+		writeImages := true
+		if body.WriteImages != nil {
+			writeImages = *body.WriteImages
+		}
+		job, err := deps.Service.StartBatch(r.Context(), scrape.BatchRequest{
+			Mode:        mode,
+			Status:      status,
+			Limit:       body.Limit,
+			Overwrite:   body.Overwrite,
+			WriteImages: writeImages,
+		})
+		if err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		httpx.WriteJson(w, http.StatusOK, job)
+	}
+}
+
+// HandleScrapeJobsGET GET /api/scrape/jobs?limit=
+func HandleScrapeJobsGET(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusOK, map[string]any{"jobs": []any{}})
+			return
+		}
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		jobs, err := deps.Service.ListBatches(r.Context(), limit)
+		if err != nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if jobs == nil {
+			jobs = []model.ScrapeJob{}
+		}
+		httpx.WriteJson(w, http.StatusOK, map[string]any{"jobs": jobs})
+	}
+}
+
+// HandleScrapeJobGET GET /api/scrape/job?id=
+func HandleScrapeJobGET(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": "刮削服务未初始化"})
+			return
+		}
+		id := strings.TrimSpace(r.URL.Query().Get("id"))
+		job, err := deps.Service.GetBatch(r.Context(), id)
+		if err != nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if job == nil {
+			httpx.WriteJson(w, http.StatusNotFound, map[string]string{"error": "任务不存在"})
+			return
+		}
+		httpx.WriteJson(w, http.StatusOK, job)
+	}
+}
+
+// HandleScrapeJobCancelPOST POST /api/scrape/job/cancel {id}
+func HandleScrapeJobCancelPOST(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": "刮削服务未初始化"})
+			return
+		}
+		var body scrapeIDBody
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+			return
+		}
+		if err := deps.Service.CancelBatch(strings.TrimSpace(body.ID)); err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		httpx.WriteJson(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+}
