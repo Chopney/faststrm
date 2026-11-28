@@ -8,7 +8,7 @@
 - FastStrm 只管理 STRM 文件，不下载视频；刮削**在本地媒体库**的 `.strm` 旁写出 `.nfo` 与图片。
 - 默认 `fill_missing`：已有 NFO/图片不覆盖；`overwrite` 才覆盖（NFO 先备份）；`preview_only` 只返回计划路径。
 - 需要 Emby 媒体库开启「NFO 元数据读取」；若 Emby 同时开启「写 NFO」，两边会互相覆盖，建议关闭 Emby 的 NFO 写入。
-- 内置来源：TMDB（电影/剧集）、FC2（番号类成人内容）、外部刮削服务（sidecar）。
+- 内置来源：TMDB（电影/剧集）、FC2/FC2PPVDB/JavBus/JavDB（番号类成人内容）、外部刮削服务（sidecar）。
 
 ## 2. 设置项
 
@@ -24,7 +24,7 @@
 | `imageTypes` | `["poster","fanart"]` | 可加 `thumb` |
 | `concurrency` | `2` | 批量任务的并发条目数（1-8） |
 | `refreshEmby` | `true` | 写完后调用 Emby 按目录刷新 |
-| `providers` | 内置 tmdb/fc2/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl/options` |
+| `providers` | 内置 tmdb/fc2/fc2ppvdb/javbus/javdb/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl/options` |
 
 HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持原密钥」，传空字符串表示清空。
 
@@ -83,6 +83,18 @@ HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持�
 对 `FC2-xxxxxxx` 番号直接访问 `adult.contents.fc2.com/article/{id}/`，解析标题、封面、样图、販売日、studio、标签与简介；不需要 API Key。若站点要求成人确认，可在来源设置的 `options.cookie` 填 Cookie（如 `age_check_done=1`）。
 
 FC2 是成人站点，且页面结构可能变动/被网络阻断；失败时该条目标记为 failed，可换 sidecar 或稍后重试。
+
+### FC2PPVDB
+
+按 `FC2-xxxxxxx` 访问 `fc2ppvdb.com/articles/{id}`，解析标题、演员、封面、标签、日期。适合官方页失效或需要演员信息时；同样支持 `baseUrl`/`options.cookie`。
+
+### JavBus
+
+按番号直达 `javbus.com/{番号}`，解析标题、识别码、演员、封面、发行日期、时长、片商/发行/导演/系列/类别与样图；直达失败会走站内搜索。默认带 `dv=1` Cookie，可覆盖 `options.cookie`。
+
+### JavDB
+
+按番号搜索 `javdb.com/search?q={番号}`，解析标题、片商、发行、日期、时长、系列、导演、演员、类别、封面与评分。JavDB 可能要求登录或 Cloudflare 验证，需在 `options.cookie` 填站点 Cookie；否则该来源返回需要登录的错误。
 
 ## 6. 外部刮削服务（sidecar）
 
