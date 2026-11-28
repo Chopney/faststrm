@@ -195,6 +195,53 @@ func (r *ScrapeRepo) GetMetadata(ctx context.Context, itemID string) ([]byte, st
 	return []byte(payload), sourceURL, nil
 }
 
+// ScrapeMetadataRecord 批量读取的元数据。
+type ScrapeMetadataRecord struct {
+	Payload   []byte
+	SourceURL string
+}
+
+// ListMetadata 批量读取条目元数据，避免媒体库列表 N+1 查询。
+func (r *ScrapeRepo) ListMetadata(ctx context.Context, ids []string) (map[string]ScrapeMetadataRecord, error) {
+	out := make(map[string]ScrapeMetadataRecord, len(ids))
+	if r == nil || r.db == nil {
+		return out, fmt.Errorf("scrape repo 未初始化")
+	}
+	for start := 0; start < len(ids); start += 500 {
+		end := start + 500
+		if end > len(ids) {
+			end = len(ids)
+		}
+		chunk := ids[start:end]
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		args := make([]any, 0, len(chunk))
+		for _, id := range chunk {
+			args = append(args, id)
+		}
+		rows, err := r.db.QueryContext(ctx,
+			`SELECT item_id, payload, source_url FROM scrape_metadata WHERE item_id IN (`+placeholders+`)`,
+			args...,
+		)
+		if err != nil {
+			return out, err
+		}
+		for rows.Next() {
+			var itemID, payload, sourceURL string
+			if err := rows.Scan(&itemID, &payload, &sourceURL); err != nil {
+				rows.Close()
+				return out, err
+			}
+			out[itemID] = ScrapeMetadataRecord{Payload: []byte(payload), SourceURL: sourceURL}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return out, err
+		}
+		rows.Close()
+	}
+	return out, nil
+}
+
 // SaveRaw 保存某来源的原始响应。
 func (r *ScrapeRepo) SaveRaw(ctx context.Context, itemID, provider string, payload []byte) error {
 	if r == nil || r.db == nil {

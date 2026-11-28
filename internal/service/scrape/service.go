@@ -536,14 +536,25 @@ func (s *Service) Library(ctx context.Context, status, query string, limit, offs
 	if err != nil {
 		return nil, 0, err
 	}
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.ID)
+	}
+	records, err := s.opts.Repo.ListMetadata(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
 	out := make([]LibraryItem, 0, len(items))
 	for _, item := range items {
 		entry := LibraryItem{Item: item}
-		if meta, sourceURL := s.loadMetadata(ctx, item.ID); meta != nil {
-			entry.Metadata = meta
-			entry.SourceURL = sourceURL
-			if item.PosterPath != "" || len(meta.PosterURLs) > 0 {
-				entry.PosterURL = "/api/scrape/asset?id=" + item.ID
+		if rec, ok := records[item.ID]; ok && len(rec.Payload) > 0 {
+			var meta Metadata
+			if json.Unmarshal(rec.Payload, &meta) == nil {
+				entry.Metadata = &meta
+				entry.SourceURL = rec.SourceURL
+				if item.PosterPath != "" || len(meta.PosterURLs) > 0 {
+					entry.PosterURL = "/api/scrape/asset?id=" + item.ID
+				}
 			}
 		}
 		out = append(out, entry)
