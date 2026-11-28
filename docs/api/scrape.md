@@ -1,0 +1,84 @@
+# 媒体刮削（P0）
+
+> 状态：P0 竖切。已实现「扫描本地 STRM → 来源搜索 → 人工确认 → 写 NFO/图片 → 刷 Emby」。
+> 批量 job、调度、SSE 进度、字段级多源优先级、TV 单集详情属于 P1。
+
+## 1. 功能边界
+
+- FastStrm 只管理 STRM 文件，不下载视频；刮削**在本地媒体库**的 `.strm` 旁写出 `.nfo` 与图片。
+- 默认 `fill_missing`：已有 NFO/图片不覆盖；`overwrite` 才覆盖（NFO 先备份）；`preview_only` 只返回计划路径。
+- 需要 Emby 媒体库开启「NFO 元数据读取」；若 Emby 同时开启「写 NFO」，两边会互相覆盖，建议关闭 Emby 的 NFO 写入。
+- P0 内置来源：TMDB（电影/剧集）。复杂/成人站点通过「外部刮削服务」sidecar 接入。
+
+## 2. 设置项
+
+`settings.json` 的 `scrape` 段：
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `enabled` | `false` | 功能开关；关闭时扫描/搜索 API 返回错误 |
+| `roots` | `[]` | 媒体根目录绝对路径，递归查找 `.strm` |
+| `writePolicy` | `fill_missing` | `fill_missing` / `overwrite` / `preview_only` |
+| `nfoNaming` | `auto` | `auto` / `folder` / `per_file` |
+| `downloadImages` | `true` | 是否下载海报/背景图 |
+| `imageTypes` | `["poster","fanart"]` | 可加 `thumb` |
+| `concurrency` | `2` | P1 批量并发；P0 搜索顺序执行 |
+| `refreshEmby` | `true` | 写完后调用 Emby 按目录刷新 |
+| `providers` | 内置 tmdb/remote | 每个来源的 `enabled/priority/language/apiKey/token/baseUrl` |
+
+HTTP 返回时 `apiKey/token` 掩码；保存时回传掩码值表示「保持原密钥」，传空字符串表示清空。
+
+## 3. API
+
+所有端点需要 JWT（与现有 `/api/*` 一致）。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/scrape/sources` | 来源描述、启用/配置状态 |
+| GET | `/api/scrape/settings` | 读取刮削设置（密钥掩码） |
+| POST | `/api/scrape/settings` | 局部更新；`providers` 按来源合并 |
+| POST | `/api/scrape/scan` | 扫描 `roots`，生成/更新条目 |
+| GET | `/api/scrape/items?status=&q=&limit=&offset=` | 队列 |
+| GET | `/api/scrape/item?id=` | 条目 + 各来源原始结果 |
+| POST | `/api/scrape/search` | body `{id}`，多来源搜索并保存候选 |
+| POST | `/api/scrape/apply` | body `{id,provider,candidateId,overwrite,writeImages}` |
+| POST | `/api/scrape/skip` | body `{id}` |
+| GET | `/api/scrape/stats` | 队列统计 |
+
+## 4. NFO / 图片命名
+
+| 场景 | NFO | 图片 |
+|---|---|---|
+| 单影片独占目录 | `movie.nfo` | `poster.jpg` / `fanart.jpg` / `thumb.jpg` |
+| 同目录多影片 | `<文件名>.nfo` | `<文件名>-poster.jpg` 等 |
+| 剧集（剧根） | `tvshow.nfo` | 剧根 `poster.jpg` / `fanart.jpg` |
+| 单集 | `<文件名>.nfo`（`<episodedetails>`） | `<文件名>-thumb.jpg` |
+
+多影片目录必须用文件级命名，避免共享 `poster.jpg` 在清理某个 STRM 时被误删。
+
+## 5. 外部刮削服务（sidecar）
+
+`remote` 来源通过 HTTP JSON 契约接入，可用 Python/Node 等实现：
+
+```http
+GET  {base}/v1/health                     # 可选
+POST {base}/v1/search  {"query": Query}   -> Candidate[]
+POST {base}/v1/fetch   {"candidate": Candidate} -> Metadata
+```
+
+- `Authorization: Bearer <token>`（配置了 `token` 时）。
+- `Query`/`Candidate`/`Metadata` 字段与 `internal/service/scrape/types.go` 对齐。
+- FastStrm 负责限速、缓存/raw 保存、字段聚合与写盘；sidecar 只负责取数。
+- 不推荐 Go `plugin`（跨平台/版本耦合）；sidecar 是推荐的外部扩展方式。
+
+## 6. Emby 刷新
+
+`refreshEmby=true` 且 NFO 写入后，复用现有 `MediaServerRefresh.RefreshByPath`（按目录防抖、有界并发）。不会为每个文件立即打一次 Emby。
+
+## 7. P0 已知限制
+
+- 批量任务/定时调度/SSE 进度未接；单条搜索/写入为同步请求。
+- 多来源候选已保存 raw，但字段级优先级/排除矩阵未做 UI；当前自动选最高分候选，人工可换。
+- TMDB 不覆盖成人内容；FC2/JAV 类需通过 remote sidecar 或后续内置 Provider。
+- 单集只写 `<episodedetails>`，不自动生成剧集季海报/`season.nfo`。
+- 图片不做裁剪/超分/水印；仅下载原图候选。

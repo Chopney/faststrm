@@ -31,6 +31,7 @@
 - [Emby 通知与 Webhook](emby-notify.md)
 - [系统状态与系统事件](runtime.md)
 - [生活事件日志](life-events.md)
+- [媒体刮削](scrape.md)
 
 ## OpenAPI
 
