@@ -66,10 +66,18 @@ type SearchResult struct {
 
 // ApplyRequest 应用候选请求。
 type ApplyRequest struct {
-	Provider    string `json:"provider"`
-	CandidateID string `json:"candidateId"`
-	Overwrite   bool   `json:"overwrite"`
-	WriteImages bool   `json:"writeImages"`
+	Provider     string            `json:"provider"`
+	CandidateID  string            `json:"candidateId"`
+	Overwrite    bool              `json:"overwrite"`
+	WriteImages  bool              `json:"writeImages"`
+	FieldSources map[string]string `json:"fieldSources,omitempty"`
+}
+
+// rawEntry 单个来源在 scrape_raw 中的结构：候选 + 可选的详情。
+type rawEntry struct {
+	Candidates []Candidate `json:"candidates"`
+	Metadata   *Metadata   `json:"metadata,omitempty"`
+	Error      string      `json:"error,omitempty"`
 }
 
 // ApplyResult 应用结果。
@@ -266,9 +274,9 @@ func (s *Service) Search(ctx context.Context, id string) (SearchResult, error) {
 			continue
 		}
 		candidates, searchErr := provider.Search(ctx, q)
-		payload, _ := json.Marshal(map[string]any{
-			"candidates": candidates,
-			"error":      errorString(searchErr),
+		payload, _ := json.Marshal(rawEntry{
+			Candidates: candidates,
+			Error:      errorString(searchErr),
 		})
 		_ = s.opts.Repo.SaveRaw(ctx, item.ID, e.id, payload)
 		if searchErr != nil {
@@ -305,6 +313,91 @@ func (s *Service) Search(ctx context.Context, id string) (SearchResult, error) {
 		return result, err
 	}
 	result.Item = *item
+	return result, nil
+}
+
+// Compare 拉取各来源最佳候选详情并生成字段级对比。
+func (s *Service) Compare(ctx context.Context, id string) (CompareResult, error) {
+	if s.opts.Repo == nil || s.opts.Registry == nil {
+		return CompareResult{}, fmt.Errorf("刮削服务未初始化")
+	}
+	item, err := s.opts.Repo.Get(ctx, id)
+	if err != nil {
+		return CompareResult{}, err
+	}
+	if item == nil {
+		return CompareResult{}, fmt.Errorf("条目不存在")
+	}
+	cfg := s.cfg()
+	contentType := contentTypeFromMedia(item.MediaType)
+	raw, err := s.opts.Repo.Raw(ctx, id)
+	if err != nil {
+		return CompareResult{}, err
+	}
+
+	type entry struct {
+		id       string
+		priority int
+		raw      rawEntry
+	}
+	var entries []entry
+	for _, d := range s.opts.Registry.Descriptors() {
+		pc := cfg.Providers[d.ID]
+		if !pc.Enabled || !supportsContent(d, contentType) {
+			continue
+		}
+		payload, ok := raw[d.ID]
+		if !ok {
+			continue
+		}
+		var re rawEntry
+		if err := json.Unmarshal(payload, &re); err != nil || len(re.Candidates) == 0 {
+			continue
+		}
+		entries = append(entries, entry{id: d.ID, priority: pc.Priority, raw: re})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].priority == entries[j].priority {
+			return entries[i].id < entries[j].id
+		}
+		return entries[i].priority < entries[j].priority
+	})
+
+	result := CompareResult{Item: *item, Sources: map[string]*Metadata{}}
+	for _, e := range entries {
+		candidate := e.raw.Candidates[0]
+		if item.MatchProvider == e.id && item.MatchID != "" {
+			for _, c := range e.raw.Candidates {
+				if c.ID == item.MatchID {
+					candidate = c
+					break
+				}
+			}
+		}
+		provider, ok := s.opts.Registry.Build(e.id, cfg.Providers[e.id])
+		if !ok {
+			continue
+		}
+		meta, fetchErr := provider.Fetch(ctx, candidate)
+		if fetchErr != nil {
+			e.raw.Error = fetchErr.Error()
+			payload, _ := json.Marshal(e.raw)
+			_ = s.opts.Repo.SaveRaw(ctx, id, e.id, payload)
+			result.Errors = append(result.Errors, e.id+": "+fetchErr.Error())
+			continue
+		}
+		e.raw.Metadata = meta
+		e.raw.Error = ""
+		payload, _ := json.Marshal(e.raw)
+		_ = s.opts.Repo.SaveRaw(ctx, id, e.id, payload)
+		result.Sources[e.id] = meta
+		result.Order = append(result.Order, e.id)
+	}
+	if len(result.Sources) == 0 {
+		return result, fmt.Errorf("没有可对比的来源详情，请先搜索并检查来源配置")
+	}
+	result.Merged = MergeMetadata(result.Sources, result.Order)
+	result.Fields = buildCompareFields(result.Sources, result.Order)
 	return result, nil
 }
 
@@ -349,6 +442,12 @@ func (s *Service) Apply(ctx context.Context, id string, req ApplyRequest) (Apply
 		item.Error = err.Error()
 		_ = s.opts.Repo.Update(ctx, item)
 		return ApplyResult{}, err
+	}
+	if len(req.FieldSources) > 0 {
+		if sources, order := s.loadSourceMetadata(ctx, id, cfg); len(sources) > 1 {
+			merged := MergeMetadata(sources, order)
+			meta = SelectMetadata(merged, sources, req.FieldSources)
+		}
 	}
 	writePolicy := cfg.WritePolicy
 	if req.Overwrite {
@@ -415,6 +514,24 @@ func (s *Service) Stats(ctx context.Context) (model.ScrapeStats, error) {
 	return s.opts.Repo.Stats(ctx)
 }
 
+func (s *Service) loadSourceMetadata(ctx context.Context, itemID string, cfg model.ScrapeSettings) (map[string]*Metadata, []string) {
+	raw, err := s.opts.Repo.Raw(ctx, itemID)
+	if err != nil {
+		return nil, nil
+	}
+	sources := map[string]*Metadata{}
+	priorities := map[string]int{}
+	for pid, payload := range raw {
+		var entry rawEntry
+		if err := json.Unmarshal(payload, &entry); err != nil || entry.Metadata == nil {
+			continue
+		}
+		sources[pid] = entry.Metadata
+		priorities[pid] = cfg.Providers[pid].Priority
+	}
+	return sources, sortProviderOrder(priorities)
+}
+
 func (s *Service) findCandidate(ctx context.Context, itemID, providerID, candidateID string) (Candidate, error) {
 	raw, err := s.opts.Repo.Raw(ctx, itemID)
 	if err != nil {
@@ -424,9 +541,7 @@ func (s *Service) findCandidate(ctx context.Context, itemID, providerID, candida
 	if !ok {
 		return Candidate{}, fmt.Errorf("来源 %s 没有搜索结果，请重新搜索", providerID)
 	}
-	var data struct {
-		Candidates []Candidate `json:"candidates"`
-	}
+	var data rawEntry
 	if err := json.Unmarshal(payload, &data); err != nil {
 		return Candidate{}, fmt.Errorf("解析来源结果失败: %w", err)
 	}

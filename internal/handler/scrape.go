@@ -375,11 +375,12 @@ func HandleScrapeSearchPOST(deps ScrapeDeps) http.HandlerFunc {
 }
 
 type scrapeApplyBody struct {
-	ID          string `json:"id"`
-	Provider    string `json:"provider"`
-	CandidateID string `json:"candidateId"`
-	Overwrite   bool   `json:"overwrite"`
-	WriteImages *bool  `json:"writeImages"`
+	ID           string            `json:"id"`
+	Provider     string            `json:"provider"`
+	CandidateID  string            `json:"candidateId"`
+	Overwrite    bool              `json:"overwrite"`
+	WriteImages  *bool             `json:"writeImages"`
+	FieldSources map[string]string `json:"fieldSources"`
 }
 
 // HandleScrapeApplyPOST POST /api/scrape/apply
@@ -399,11 +400,33 @@ func HandleScrapeApplyPOST(deps ScrapeDeps) http.HandlerFunc {
 			writeImages = *body.WriteImages
 		}
 		res, err := deps.Service.Apply(r.Context(), strings.TrimSpace(body.ID), scrape.ApplyRequest{
-			Provider:    body.Provider,
-			CandidateID: body.CandidateID,
-			Overwrite:   body.Overwrite,
-			WriteImages: writeImages,
+			Provider:     body.Provider,
+			CandidateID:  body.CandidateID,
+			Overwrite:    body.Overwrite,
+			WriteImages:  writeImages,
+			FieldSources: body.FieldSources,
 		})
+		if err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		httpx.WriteJson(w, http.StatusOK, res)
+	}
+}
+
+// HandleScrapeComparePOST POST /api/scrape/compare {id}
+func HandleScrapeComparePOST(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": "刮削服务未初始化"})
+			return
+		}
+		var body scrapeIDBody
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+			return
+		}
+		res, err := deps.Service.Compare(r.Context(), strings.TrimSpace(body.ID))
 		if err != nil {
 			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return

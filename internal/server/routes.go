@@ -152,6 +152,7 @@ func RegisterRoutes(
 		{Method: http.MethodGet, Path: "/api/scrape/items", Handler: corsJWT(handler.HandleScrapeItemsGET(scrapeDeps))},
 		{Method: http.MethodGet, Path: "/api/scrape/item", Handler: corsJWT(handler.HandleScrapeItemGET(scrapeDeps))},
 		{Method: http.MethodPost, Path: "/api/scrape/search", Handler: corsJWT(handler.HandleScrapeSearchPOST(scrapeDeps))},
+		{Method: http.MethodPost, Path: "/api/scrape/compare", Handler: corsJWT(handler.HandleScrapeComparePOST(scrapeDeps))},
 		{Method: http.MethodPost, Path: "/api/scrape/apply", Handler: corsJWT(handler.HandleScrapeApplyPOST(scrapeDeps))},
 		{Method: http.MethodPost, Path: "/api/scrape/skip", Handler: corsJWT(handler.HandleScrapeSkipPOST(scrapeDeps))},
 		{Method: http.MethodGet, Path: "/api/scrape/stats", Handler: corsJWT(handler.HandleScrapeStatsGET(scrapeDeps))},

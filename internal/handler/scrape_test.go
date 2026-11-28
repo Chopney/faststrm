@@ -185,6 +185,36 @@ func TestScrapeSettingsMasksSecrets(t *testing.T) {
 	}
 }
 
+func TestScrapeCompareEndpoint(t *testing.T) {
+	deps, _ := newScrapeTestDeps(t)
+	if code := doJSON(t, HandleScrapeScanPOST(deps), http.MethodPost, "/api/scrape/scan", nil, nil); code != http.StatusOK {
+		t.Fatalf("scan code = %d", code)
+	}
+	var list struct {
+		Items []model.ScrapeItem `json:"items"`
+	}
+	if code := doJSON(t, HandleScrapeItemsGET(deps), http.MethodGet, "/api/scrape/items", nil, &list); code != http.StatusOK || len(list.Items) != 1 {
+		t.Fatalf("list code=%d items=%+v", code, list.Items)
+	}
+	item := list.Items[0]
+	if code := doJSON(t, HandleScrapeSearchPOST(deps), http.MethodPost, "/api/scrape/search", map[string]string{"id": item.ID}, nil); code != http.StatusOK {
+		t.Fatalf("search code = %d", code)
+	}
+	var result scrape.CompareResult
+	if code := doJSON(t, HandleScrapeComparePOST(deps), http.MethodPost, "/api/scrape/compare", map[string]string{"id": item.ID}, &result); code != http.StatusOK {
+		t.Fatalf("compare code = %d", code)
+	}
+	if len(result.Sources) != 1 || result.Fields["title"].Selected != "fake" {
+		t.Fatalf("compare result = %+v", result)
+	}
+	if code := doJSON(t, HandleScrapeApplyPOST(deps), http.MethodPost, "/api/scrape/apply", map[string]any{
+		"id": item.ID, "provider": "fake", "candidateId": "1", "writeImages": false,
+		"fieldSources": map[string]string{"title": "fake"},
+	}, nil); code != http.StatusOK {
+		t.Fatalf("apply code = %d", code)
+	}
+}
+
 func TestScrapeBatchAuto(t *testing.T) {
 	deps, mediaDir := newScrapeTestDeps(t)
 	if code := doJSON(t, HandleScrapeScanPOST(deps), http.MethodPost, "/api/scrape/scan", nil, nil); code != http.StatusOK {
