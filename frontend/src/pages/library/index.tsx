@@ -111,7 +111,7 @@ export default function LibraryPage() {
           暂无媒体，先到「媒体刮削」扫描本地 STRM。
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {items.map((entry) => {
             const meta = entry.metadata;
             const item = entry.item;
@@ -121,13 +121,13 @@ export default function LibraryPage() {
             return (
               <Card
                 key={item.id}
-                className="cursor-pointer overflow-hidden transition-colors hover:border-primary/40"
+                className="flex h-full cursor-pointer flex-col overflow-hidden transition-colors hover:border-primary/40"
                 onClick={() => {
                   setSelected(entry);
                   setEditOpen(true);
                 }}
               >
-                <div className="relative aspect-[2/3] bg-muted">
+                <div className="relative aspect-[2/3] w-full shrink-0 bg-muted">
                   {entry.posterUrl ? (
                     <img
                       src={entry.posterUrl}
@@ -136,7 +136,7 @@ export default function LibraryPage() {
                       loading="lazy"
                     />
                   ) : (
-                    <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
+                    <div className="flex h-full items-center justify-center px-3 text-center text-sm text-muted-foreground">
                       {title}
                     </div>
                   )}
@@ -147,17 +147,15 @@ export default function LibraryPage() {
                     {SCRAPE_STATUS_LABELS[item.status] || item.status}
                   </Badge>
                 </div>
-                <CardContent className="space-y-2 p-3">
+                <CardContent className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
                   <div className="truncate font-medium" title={title}>
                     {title}
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {[code, year, item.mediaType].filter(Boolean).join(" · ") || "-"}
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs text-muted-foreground">
-                      {item.matchProvider || "-"}
-                    </span>
+                  <div className="mt-auto truncate text-xs text-muted-foreground">
+                    {item.matchProvider || "-"}
                   </div>
                 </CardContent>
               </Card>
