@@ -114,6 +114,11 @@ func DefaultScrapeSettings() ScrapeSettings {
 				Language: "zh-CN",
 				BaseURL:  "https://api.themoviedb.org/3",
 			},
+			"dmm": {
+				Enabled:  false,
+				Priority: 15,
+				BaseURL:  "https://api.video.dmm.co.jp/graphql",
+			},
 			"remote": {
 				Enabled:  false,
 				Priority: 100,
