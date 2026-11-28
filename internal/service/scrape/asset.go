@@ -140,6 +140,33 @@ func contentTypeForPath(path string) string {
 	return ct
 }
 
+// ProxyImage 代理已允许站点的远程图片，避免浏览器直连被 Referer/防盗链拦截。
+func (s *Service) ProxyImage(ctx context.Context, raw string) (*Asset, error) {
+	u, err := neturl.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return nil, fmt.Errorf("无效图片 URL")
+	}
+	if !allowedImageHost(strings.ToLower(u.Hostname())) {
+		return nil, fmt.Errorf("不支持的图片站点")
+	}
+	return downloadAsset(ctx, raw)
+}
+
+func allowedImageHost(host string) bool {
+	suffixes := []string{
+		"javbus.com", "javdb.com", "jdbstatic.com", "javlibrary.com",
+		"avbase.net", "airav.io", "jav321.com", "avsox.click",
+		"dmm.co.jp", "fc2.com", "fc2ppvdb.com", "theporndb.net",
+		"themoviedb.org", "tmdb.org",
+	}
+	for _, suffix := range suffixes {
+		if host == suffix || strings.HasSuffix(host, "."+suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 func downloadAsset(ctx context.Context, raw string) (*Asset, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if err != nil {

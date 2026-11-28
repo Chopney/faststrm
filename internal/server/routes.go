@@ -58,6 +58,8 @@ func RegisterRoutes(
 		{Method: http.MethodPost, Path: "/api/notify/webhook", Handler: middleware.CORS(handler.HandleTelegramWebhook(notifyDeps))},
 		// 媒体库海报（公开只读；仅按条目 ID 读取本地/元数据海报）
 		{Method: http.MethodGet, Path: "/api/scrape/asset", Handler: middleware.CORS(handler.HandleScrapeAssetGET(scrapeDeps))},
+		// 候选/远程图片代理（公开只读；仅允许刮削来源域名）
+		{Method: http.MethodGet, Path: "/api/scrape/image", Handler: middleware.CORS(handler.HandleScrapeImageGET(scrapeDeps))},
 	}
 	server.AddRoutes(publicRoutes)
 
@@ -159,6 +161,7 @@ func RegisterRoutes(
 		{Method: http.MethodGet, Path: "/api/scrape/item", Handler: corsJWT(handler.HandleScrapeItemGET(scrapeDeps))},
 		{Method: http.MethodPost, Path: "/api/scrape/search", Handler: corsJWT(handler.HandleScrapeSearchPOST(scrapeDeps))},
 		{Method: http.MethodPost, Path: "/api/scrape/compare", Handler: corsJWT(handler.HandleScrapeComparePOST(scrapeDeps))},
+		{Method: http.MethodPost, Path: "/api/scrape/candidate/preview", Handler: corsJWT(handler.HandleScrapeCandidatePreviewPOST(scrapeDeps))},
 		{Method: http.MethodPost, Path: "/api/scrape/apply", Handler: corsJWT(handler.HandleScrapeApplyPOST(scrapeDeps))},
 		{Method: http.MethodPost, Path: "/api/scrape/skip", Handler: corsJWT(handler.HandleScrapeSkipPOST(scrapeDeps))},
 		{Method: http.MethodGet, Path: "/api/scrape/stats", Handler: corsJWT(handler.HandleScrapeStatsGET(scrapeDeps))},

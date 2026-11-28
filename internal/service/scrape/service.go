@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -714,6 +715,33 @@ func (s *Service) loadSourceMetadata(ctx context.Context, itemID string, cfg mod
 		priorities[pid] = cfg.Providers[pid].Priority
 	}
 	return sources, sortProviderOrder(priorities)
+}
+
+// PreviewCandidate 按需拉取单个候选的详情，用于候选卡片缩略图。
+func (s *Service) PreviewCandidate(ctx context.Context, itemID, providerID, candidateID string) (Candidate, error) {
+	if s.opts.Registry == nil {
+		return Candidate{}, fmt.Errorf("刮削来源未初始化")
+	}
+	candidate, err := s.findCandidate(ctx, itemID, providerID, candidateID)
+	if err != nil {
+		return Candidate{}, err
+	}
+	cfg := s.cfg()
+	provider, ok := s.opts.Registry.Build(providerID, cfg.Providers[providerID])
+	if !ok {
+		return Candidate{}, fmt.Errorf("来源未注册: %s", providerID)
+	}
+	meta, err := provider.Fetch(ctx, candidate)
+	if err != nil {
+		return Candidate{}, err
+	}
+	if candidate.Title == "" && meta.Title != "" {
+		candidate.Title = meta.Title
+	}
+	if len(meta.PosterURLs) > 0 {
+		candidate.PosterURL = "/api/scrape/image?url=" + url.QueryEscape(meta.PosterURLs[0])
+	}
+	return candidate, nil
 }
 
 func (s *Service) findCandidate(ctx context.Context, itemID, providerID, candidateID string) (Candidate, error) {

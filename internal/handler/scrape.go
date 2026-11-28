@@ -567,6 +567,54 @@ func HandleScrapeAssetGET(deps ScrapeDeps) http.HandlerFunc {
 	}
 }
 
+// HandleScrapeImageGET GET /api/scrape/image?url=
+//
+// 公开图片代理：仅允许刮削来源/图片 CDN 域名，供候选缩略图与远程海报使用。
+func HandleScrapeImageGET(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			http.NotFound(w, r)
+			return
+		}
+		asset, err := deps.Service.ProxyImage(r.Context(), r.URL.Query().Get("url"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer asset.Reader.Close()
+		w.Header().Set("Content-Type", asset.ContentType)
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_, _ = io.Copy(w, asset.Reader)
+	}
+}
+
+type scrapeCandidatePreviewBody struct {
+	ID          string `json:"id"`
+	Provider    string `json:"provider"`
+	CandidateID string `json:"candidateId"`
+}
+
+// HandleScrapeCandidatePreviewPOST POST /api/scrape/candidate/preview
+func HandleScrapeCandidatePreviewPOST(deps ScrapeDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if deps.Service == nil {
+			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": "刮削服务未初始化"})
+			return
+		}
+		var body scrapeCandidatePreviewBody
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+			return
+		}
+		candidate, err := deps.Service.PreviewCandidate(r.Context(), strings.TrimSpace(body.ID), strings.TrimSpace(body.Provider), strings.TrimSpace(body.CandidateID))
+		if err != nil {
+			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		httpx.WriteJson(w, http.StatusOK, candidate)
+	}
+}
+
 // HandleScrapeSkipPOST POST /api/scrape/skip {id}
 func HandleScrapeSkipPOST(deps ScrapeDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
