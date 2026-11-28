@@ -541,6 +541,13 @@ func (s *Service) StartBatch(ctx context.Context, req BatchRequest) (*model.Scra
 	return &snapshot, nil
 }
 
+// HasActiveBatch 是否有运行中的批量任务。
+func (s *Service) HasActiveBatch() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.cancels) > 0
+}
+
 // CancelBatch 取消运行中的批量任务。
 func (s *Service) CancelBatch(id string) error {
 	s.mu.Lock()

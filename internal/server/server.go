@@ -384,6 +384,7 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		Service:         scrapeService,
 		OnSettingsSaved: embyDeps.OnSettingsSaved,
 	}
+	startScrapeScheduler(context.Background(), settingsStore, scrapeService, embyDeps.OnSettingsSaved)
 
 	// 注册路由
 	RegisterRoutes(server, settingsFn, issuer, client, accountStore, settingsStore, tasksStore, strmCacheStore,

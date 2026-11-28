@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/zeromicro/go-zero/rest/httpx"
 
@@ -98,6 +99,7 @@ type scrapeSettingsPatch struct {
 	AutoApplyThreshold *float64                        `json:"autoApplyThreshold"`
 	Concurrency        *int                            `json:"concurrency"`
 	RefreshEmby        *bool                           `json:"refreshEmby"`
+	Schedule           *model.ScrapeSchedule           `json:"schedule"`
 	Providers          map[string]*scrapeProviderPatch `json:"providers"`
 }
 
@@ -151,6 +153,12 @@ func HandleScrapeSettingsPOST(deps ScrapeDeps) http.HandlerFunc {
 			}
 			if body.RefreshEmby != nil {
 				sc.RefreshEmby = *body.RefreshEmby
+			}
+			if body.Schedule != nil {
+				lastRunAt := sc.Schedule.LastRunAt
+				sc.Schedule = *body.Schedule
+				sc.Schedule.Weekdays = append([]int{}, body.Schedule.Weekdays...)
+				sc.Schedule.LastRunAt = lastRunAt
 			}
 			if sc.Providers == nil {
 				sc.Providers = map[string]model.ScrapeProviderConfig{}
@@ -230,6 +238,26 @@ func validateScrapePatch(p *scrapeSettingsPatch) string {
 			}
 			if !filepath.IsAbs(root) {
 				return "刮削根目录必须是绝对路径: " + root
+			}
+		}
+	}
+	if p.Schedule != nil {
+		switch p.Schedule.Mode {
+		case "interval", "daily", "weekly":
+		default:
+			return "schedule.mode 必须是 interval/daily/weekly"
+		}
+		if p.Schedule.Mode == "interval" && p.Schedule.IntervalMinutes < 5 {
+			return "schedule.intervalMinutes 不能小于 5"
+		}
+		if p.Schedule.Mode != "interval" {
+			if _, err := time.Parse("15:04", p.Schedule.Time); err != nil {
+				return "schedule.time 必须是 HH:MM"
+			}
+		}
+		for _, d := range p.Schedule.Weekdays {
+			if d < 0 || d > 6 {
+				return "schedule.weekdays 必须是 0-6"
 			}
 		}
 	}

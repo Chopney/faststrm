@@ -1,6 +1,9 @@
 package model
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // 刮削写入策略。
 const (
@@ -53,6 +56,16 @@ type ScrapeProviderConfig struct {
 	Options  map[string]string `json:"options,omitempty"`
 }
 
+// ScrapeSchedule 自动刮削调度（P1）。
+type ScrapeSchedule struct {
+	Enabled         bool   `json:"enabled"`
+	Mode            string `json:"mode"` // interval/daily/weekly
+	IntervalMinutes int    `json:"intervalMinutes,omitempty"`
+	Time            string `json:"time,omitempty"` // daily/weekly: HH:MM
+	Weekdays        []int  `json:"weekdays,omitempty"`
+	LastRunAt       int64  `json:"lastRunAt,omitempty"`
+}
+
 // ScrapeSettings 刮削配置（settings.json 的 scrape 段）。
 type ScrapeSettings struct {
 	// Configured 用于把「旧配置缺 scrape 段」与「用户显式关闭」区分开。
@@ -68,6 +81,7 @@ type ScrapeSettings struct {
 	AutoApplyThreshold float64                         `json:"autoApplyThreshold"`
 	Concurrency        int                             `json:"concurrency"`
 	RefreshEmby        bool                            `json:"refreshEmby"`
+	Schedule           ScrapeSchedule                  `json:"schedule"`
 	Providers          map[string]ScrapeProviderConfig `json:"providers,omitempty"`
 }
 
@@ -86,6 +100,13 @@ func DefaultScrapeSettings() ScrapeSettings {
 		AutoApplyThreshold: 0.9,
 		Concurrency:        2,
 		RefreshEmby:        true,
+		Schedule: ScrapeSchedule{
+			Enabled:         false,
+			Mode:            "daily",
+			IntervalMinutes: 1440,
+			Time:            "03:00",
+			Weekdays:        []int{1, 2, 3, 4, 5},
+		},
 		Providers: map[string]ScrapeProviderConfig{
 			"tmdb": {
 				Enabled:  true,
@@ -148,6 +169,36 @@ func (s *ScrapeSettings) Normalize() {
 	if s.Roots == nil {
 		s.Roots = []string{}
 	}
+	switch s.Schedule.Mode {
+	case "interval", "daily", "weekly":
+	default:
+		s.Schedule.Mode = "daily"
+	}
+	if s.Schedule.IntervalMinutes <= 0 {
+		s.Schedule.IntervalMinutes = 1440
+	}
+	if s.Schedule.IntervalMinutes < 5 {
+		s.Schedule.IntervalMinutes = 5
+	}
+	if _, err := time.Parse("15:04", s.Schedule.Time); err != nil {
+		s.Schedule.Time = "03:00"
+	}
+	if s.Schedule.Weekdays == nil {
+		s.Schedule.Weekdays = []int{1, 2, 3, 4, 5}
+	}
+	seenDays := make(map[int]struct{}, len(s.Schedule.Weekdays))
+	days := make([]int, 0, len(s.Schedule.Weekdays))
+	for _, d := range s.Schedule.Weekdays {
+		if d < 0 || d > 6 {
+			continue
+		}
+		if _, ok := seenDays[d]; ok {
+			continue
+		}
+		seenDays[d] = struct{}{}
+		days = append(days, d)
+	}
+	s.Schedule.Weekdays = days
 	if s.Concurrency <= 0 {
 		s.Concurrency = 2
 	}
@@ -188,6 +239,7 @@ func (s ScrapeSettings) Clone() ScrapeSettings {
 	out := s
 	out.Roots = append([]string{}, s.Roots...)
 	out.ImageTypes = append([]string{}, s.ImageTypes...)
+	out.Schedule.Weekdays = append([]int{}, s.Schedule.Weekdays...)
 	if s.Providers != nil {
 		out.Providers = make(map[string]ScrapeProviderConfig, len(s.Providers))
 		for id, p := range s.Providers {
