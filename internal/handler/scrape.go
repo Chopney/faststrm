@@ -446,7 +446,8 @@ func HandleScrapeLibraryGET(deps ScrapeDeps) http.HandlerFunc {
 		q := r.URL.Query()
 		limit, _ := strconv.Atoi(q.Get("limit"))
 		offset, _ := strconv.Atoi(q.Get("offset"))
-		items, total, err := deps.Service.Library(r.Context(), q.Get("status"), q.Get("q"), limit, offset)
+		since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
+		items, total, err := deps.Service.Library(r.Context(), q.Get("status"), q.Get("q"), q.Get("sort"), since, limit, offset)
 		if err != nil {
 			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return

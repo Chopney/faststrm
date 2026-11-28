@@ -114,3 +114,12 @@ func init() {
 	officialRegistry = make([]migration, len(registry))
 	copy(officialRegistry, registry)
 }
+
+func init() {
+	RegisterMigration(7, "scrape_items_created_at_index", func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_scrape_items_created_at ON scrape_items(created_at DESC)`)
+		return err
+	})
+	officialRegistry = make([]migration, len(registry))
+	copy(officialRegistry, registry)
+}

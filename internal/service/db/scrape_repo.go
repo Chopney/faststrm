@@ -131,6 +131,64 @@ func (r *ScrapeRepo) List(ctx context.Context, status, query string, limit, offs
 	return out, total, rows.Err()
 }
 
+// ListLibrary 媒体库分页列表，支持按更新时间/创建时间排序和时间范围过滤。
+func (r *ScrapeRepo) ListLibrary(ctx context.Context, status, query, sortBy string, since int64, limit, offset int) ([]model.ScrapeItem, int, error) {
+	if r == nil || r.db == nil {
+		return nil, 0, fmt.Errorf("scrape repo 未初始化")
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	var where []string
+	var args []any
+	if status != "" {
+		where = append(where, "status=?")
+		args = append(args, status)
+	}
+	if q := strings.TrimSpace(query); q != "" {
+		where = append(where, "(title LIKE ? OR strm_path LIKE ? OR code LIKE ?)")
+		like := "%" + q + "%"
+		args = append(args, like, like, like)
+	}
+	if since > 0 {
+		where = append(where, "updated_at >= ?")
+		args = append(args, since)
+	}
+	clause := ""
+	if len(where) > 0 {
+		clause = " WHERE " + strings.Join(where, " AND ")
+	}
+	var total int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM scrape_items`+clause, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	orderBy := "updated_at DESC"
+	switch sortBy {
+	case "created":
+		orderBy = "created_at DESC"
+	case "title":
+		orderBy = "title COLLATE NOCASE ASC, updated_at DESC"
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT `+scrapeItemColumns+` FROM scrape_items`+clause+
+		` ORDER BY `+orderBy+` LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := make([]model.ScrapeItem, 0, limit)
+	for rows.Next() {
+		item, err := scanScrapeItem(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, *item)
+	}
+	return out, total, rows.Err()
+}
+
 // ListForBatch 返回批量任务候选（默认 pending/matched，按更新时间升序）。
 func (r *ScrapeRepo) ListForBatch(ctx context.Context, status string, limit int) ([]model.ScrapeItem, error) {
 	if r == nil || r.db == nil {

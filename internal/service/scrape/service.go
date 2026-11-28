@@ -528,11 +528,11 @@ func (s *Service) Stats(ctx context.Context) (model.ScrapeStats, error) {
 }
 
 // Library 媒体库列表：条目 + 已保存的完整元数据。
-func (s *Service) Library(ctx context.Context, status, query string, limit, offset int) ([]LibraryItem, int, error) {
+func (s *Service) Library(ctx context.Context, status, query, sortBy string, since int64, limit, offset int) ([]LibraryItem, int, error) {
 	if s.opts.Repo == nil {
 		return nil, 0, fmt.Errorf("刮削存储未初始化")
 	}
-	items, total, err := s.opts.Repo.List(ctx, status, query, limit, offset)
+	items, total, err := s.opts.Repo.ListLibrary(ctx, status, query, sortBy, since, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
