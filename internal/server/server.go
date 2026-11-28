@@ -29,6 +29,7 @@ import (
 	"github.com/wabisabi926/faststrm/internal/service/rate"
 	"github.com/wabisabi926/faststrm/internal/service/runtime"
 	"github.com/wabisabi926/faststrm/internal/service/scrape"
+	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/fc2"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/remote"
 	"github.com/wabisabi926/faststrm/internal/service/scrape/providers/tmdb"
 	"github.com/wabisabi926/faststrm/internal/service/store"
@@ -343,6 +344,12 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		New:        func(cfg model.ScrapeProviderConfig) scrape.Provider { return remote.New(cfg) },
 	}); err != nil {
 		logger.S().Warnf("[Scrape] register remote: %v", err)
+	}
+	if err := scrapeRegistry.Register(scrape.Factory{
+		Descriptor: fc2.Descriptor(),
+		New:        func(cfg model.ScrapeProviderConfig) scrape.Provider { return fc2.New(cfg) },
+	}); err != nil {
+		logger.S().Warnf("[Scrape] register fc2: %v", err)
 	}
 	scrapeService := scrape.New(scrape.Options{
 		Settings: settingsFn,

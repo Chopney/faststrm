@@ -97,6 +97,11 @@ func DefaultScrapeSettings() ScrapeSettings {
 				Enabled:  false,
 				Priority: 100,
 			},
+			"fc2": {
+				Enabled:  false,
+				Priority: 20,
+				BaseURL:  "https://adult.contents.fc2.com",
+			},
 		},
 	}
 }
